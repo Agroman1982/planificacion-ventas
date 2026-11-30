@@ -1,0 +1,338 @@
+[
+  {
+    "nombre": "DIQUEEN",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "IMPOLOR",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "FUPET TOP",
+    "esDiferenciado": true
+  },
+  {
+    "nombre": "ANDASEN",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "GLUXAZIN",
+    "esDiferenciado": true
+  },
+  {
+    "nombre": "MANMET",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "MASTEROLE 240 SC",
+    "esDiferenciado": true
+  },
+  {
+    "nombre": "CIMOPIN",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "DOWNMID",
+    "esDiferenciado": true
+  },
+  {
+    "nombre": "ASBILY",
+    "esDiferenciado": true
+  },
+  {
+    "nombre": "SEARENT",
+    "esDiferenciado": true
+  },
+  {
+    "nombre": "TIMEROLE XTRA",
+    "esDiferenciado": true
+  },
+  {
+    "nombre": "TURGOX",
+    "esDiferenciado": true
+  },
+  {
+    "nombre": "UPAXIAL",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "CLEVEROLE",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "CATERON",
+    "esDiferenciado": true
+  },
+  {
+    "nombre": "CLEVERPIR",
+    "esDiferenciado": true
+  },
+  {
+    "nombre": "ABINSEC",
+    "esDiferenciado": true
+  },
+  {
+    "nombre": "ABINSETE",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "ACEGOAL XTRA",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "AMFTON",
+    "esDiferenciado": true
+  },
+  {
+    "nombre": "AMINESPRAY",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "BASTNATE",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "BASTNATE XTRA",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "BENSUCLOR",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "BESULAR",
+    "esDiferenciado": true
+  },
+  {
+    "nombre": "BOSPEL",
+    "esDiferenciado": true
+  },
+  {
+    "nombre": "BUPMATE",
+    "esDiferenciado": true
+  },
+  {
+    "nombre": "BYLOR 600 EC",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "CHAPON",
+    "esDiferenciado": true
+  },
+  {
+    "nombre": "CHONIL",
+    "esDiferenciado": true
+  },
+  {
+    "nombre": "CIPERAIN",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "COLAM",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "CONTOR",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "COPRID",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "CURESTABA",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "DIFREE",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "DIPIRAN",
+    "esDiferenciado": true
+  },
+  {
+    "nombre": "DISTAR",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "ESSENCE XTRA",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "ETHPYRI",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "EVOBOOST",
+    "esDiferenciado": true
+  },
+  {
+    "nombre": "FENPROZOLE",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "FINACIL XTRA",
+    "esDiferenciado": true
+  },
+  {
+    "nombre": "FOGON",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "FRIGAT",
+    "esDiferenciado": true
+  },
+  {
+    "nombre": "FRUTOR",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "FUNXAZOL",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "HOPOBER 25 WP",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "JARDO",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "KASAVA",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "KEYROLE 50 WG",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "LASTINGER",
+    "esDiferenciado": true
+  },
+  {
+    "nombre": "LUMECTIN",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "MEPEAK",
+    "esDiferenciado": true
+  },
+  {
+    "nombre": "METRIN 480 SC",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "NICOFORTE",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "OPNIL",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "PERFURE",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "PESOVER",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "PICOCARB",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "PINOMEC",
+    "esDiferenciado": true
+  },
+  {
+    "nombre": "POLY REACT",
+    "esDiferenciado": true
+  },
+  {
+    "nombre": "PORSELEN 5 SG",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "PROPOWER",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "QUICKER",
+    "esDiferenciado": true
+  },
+  {
+    "nombre": "RAINLIC XTRA",
+    "esDiferenciado": true
+  },
+  {
+    "nombre": "RANUTRA MN",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "RANUTRA ZINC",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "RID GONE",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "RID OF 480 SL",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "SEAROLE",
+    "esDiferenciado": true
+  },
+  {
+    "nombre": "SELLAKIL 400 EC",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "SILVZOLE",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "SPERAMET",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "SPOZINE",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "SUGARINE",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "SUNTAZIM",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "SUNTAZONE",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "THANAVIN",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "TWINSTAR",
+    "esDiferenciado": true
+  },
+  {
+    "nombre": "ULTRAXANE",
+    "esDiferenciado": false
+  },
+  {
+    "nombre": "VINTAGA PLUS",
+    "esDiferenciado": true
+  },
+  {
+    "nombre": "VOLIZOLE",
+    "esDiferenciado": true
+  }
+]
