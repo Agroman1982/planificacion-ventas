@@ -38,7 +38,7 @@
     incCampanas: [], incVentas: [], incBonos: [], incCampanaId: '', incPuedeAprobar: false, incPuedeExportar: false,
     // Plan de mes: configuración editable, catálogo de productos y planes.
     planConfig: null, planes: [], planActual: null, planMeta: 0, planCuotaPct: 30,
-    planMes: 0, planAnio: 0, planUid: '', planTab: 'cartera', catalogo: [], catalogoFiltro: '',
+    planMes: 0, planAnio: 0, planUid: '', planTab: 'cartera', planFilas: [], catalogo: [], catalogoFiltro: '',
     vista: 'calendario', calY: 0, calM: 0,
     catalogo: { clientes: [], editable: false, total: 0 }, catTrabajo: [],
     fSemana: '', fEstado: '', fOwner: '',
@@ -1937,11 +1937,13 @@
       api('GET', '/api/productos' + (esJefeInc() ? '?incluirInactivos=1' : '')),
       api('GET', '/api/campanas'),
       api('GET', '/api/goals?month=' + st.planMes + '&year=' + st.planAnio),
-      api('GET', '/api/planes?month=' + st.planMes + '&year=' + st.planAnio)
+      api('GET', '/api/planes?month=' + st.planMes + '&year=' + st.planAnio),
+      api('GET', '/api/modules/ventas/rows')
     ]).then(function (rs) {
       if (rs[0] && rs[0].ok) { st.planConfig = rs[0].data.config; aplicarConfigBotones(st.planConfig); }
       if (rs[1] && rs[1].ok) st.catalogo = rs[1].data.productos || [];
       if (rs[2] && rs[2].ok) st.incCampanas = rs[2].data.campanas || [];
+      st.planFilas = (rs[5] && rs[5].ok) ? (rs[5].data.rows || []) : [];
       var goals = (rs[3] && rs[3].ok) ? (rs[3].data.goals || []) : [];
       if (rs[4] && rs[4].ok) st.planes = rs[4].data.planes || [];
       var g = goals.filter(function (x) { return x.userId === st.planUid; })[0] || {};
@@ -2067,6 +2069,50 @@
   function planActividadesHtml() {
     var cfg = cfgPlan(), ts = st.planActual.targets || [];
     var desde = cfg.cierreDesdeDia, hasta = cfg.cierreHastaDia;
+    var fases = {
+      demanda: 'D', seguimiento: 'S', activacion: 'A', cierre: 'C',
+      recuperacion: 'R', oportunidad: 'O'
+    };
+    var nombresFase = {
+      demanda: 'Demanda', seguimiento: 'Seguimiento', activacion: 'Activación',
+      cierre: 'Cierre', recuperacion: 'Recuperación', oportunidad: 'Oportunidad'
+    };
+    var html = '<div class="vt-plan-nota" style="margin-bottom:10px">' +
+      'Reglas vigentes: días <b>' + desde + ' al ' + hasta + '</b> para activación y cierre (editables por el supervisor). ' +
+      'Solo la actividad de <b>cierre</b> carga el monto en la meta; las de demanda no cuentan dos veces. ' +
+      'Los bonos al vendedor se registran en <b>Incentivos</b> como Pendientes.</div>';
+
+    // Actividades reales ya volcadas al calendario. Se pueden borrar mientras
+    // sigan pendientes; lo realizado o liquidado conserva su historial.
+    var planId = st.planActual && st.planActual.id;
+    var periodo = st.planAnio + '-' + String(st.planMes).padStart(2, '0');
+    var gen = planId ? (st.planFilas || []).filter(function (r) {
+      return r.planId === planId && String(r.dia || '').indexOf(periodo) === 0;
+    }) : [];
+    if (gen.length) {
+      var filasGen = gen.map(function (r) {
+        var fase = r.planFase || '';
+        var pendiente = r.estado === 'En curso' && !(Number(r.ventaRealizada) > 0);
+        var boton = (planEditable() && pendiente)
+          ? '<button type="button" class="ghost small vt-act-del" data-act="' + esc(r.id) +
+            '" title="Eliminar actividad">×</button>' : '';
+        return '<tr><td>' + esc(fmtFecha(r.dia)) + '</td>' +
+          '<td><span class="vt-plan-fase ' + esc(fase) + '">' + esc(fases[fase] || '·') + '</span>' +
+          esc(nombresFase[fase] || fase || 'Actividad') + '</td>' +
+          '<td>' + esc(r.cliente || '—') + '</td><td>' + esc(r.producto || '—') + '</td>' +
+          '<td class="r">' + money(r.ventaConcretar) + '</td><td>' + esc(r.estado || 'En curso') + '</td>' +
+          '<td>' + boton + '</td></tr>';
+      }).join('');
+      html += '<div class="card" style="margin-bottom:12px"><h3 style="margin:0 0 8px;font-size:15px">' +
+        'Actividades generadas (' + gen.length + ')</h3>' +
+        '<div style="overflow-x:auto"><table class="vt-plan-tbl"><thead><tr>' +
+        '<th>Fecha</th><th>Fase</th><th>Cliente</th><th>Producto</th><th>Monto</th><th>Estado</th><th></th>' +
+        '</tr></thead><tbody>' + filasGen + '</tbody></table></div>' +
+        '<div class="vt-plan-nota" style="margin-top:8px">El botón × retira la actividad del calendario. ' +
+        'Si la actividad tiene un bono de activación pendiente, también se retira de Incentivos. ' +
+        'Lo ya realizado o aprobado no se elimina.</div></div>';
+    }
+
     var filas = ts.map(function (t) {
       var contacted = t.esDiferenciado
         ? Math.max(cfg.contactosMinimos || 2, Number(t.contactos) || 2) : 1;
@@ -2081,15 +2127,33 @@
         ? Math.max(cfg.contactosMinimos || 2, Number(t.contactos) || 2) + 2 : 2);
     }, 0);
     var bonos = ts.filter(function (t) { return Number(t.bonificacionVendedor) > 0; }).length;
-    return '<div class="vt-plan-nota" style="margin-bottom:10px">' +
-      'Reglas vigentes: días <b>' + desde + ' al ' + hasta + '</b> para activación y cierre (editables por el supervisor). ' +
-      'Solo la actividad de <b>cierre</b> carga el monto en la meta; las de demanda no cuentan dos veces. ' +
-      'Los bonos al vendedor se registran en <b>Incentivos</b> como Pendientes.</div>' +
+    html += '<div class="vt-plan-nota" style="margin-bottom:6px">' +
+      (gen.length ? 'Vista previa de la cartera (al regenerar se recrean estas actividades):' :
+        'Vista previa de las actividades que se generarán:') + '</div>' +
       '<div style="overflow-x:auto"><table class="vt-plan-tbl"><thead><tr>' +
       '<th>Cliente</th><th>Producto</th><th>Línea</th><th>Contactos</th><th>Ventana ' + desde + '-' + hasta + '</th><th>Monto</th>' +
       '</tr></thead><tbody>' + (filas || '<tr><td colspan="6" class="muted">Agrega clientes en la pestaña Cartera objetivo.</td></tr>') +
       '</tbody><tfoot><tr class="vt-plan-total"><td colspan="4">' + n + ' actividades · ' + bonos + ' bonos</td><td></td><td class="r">' +
       money(resumenPlan().total) + '</td></tr></tfoot></table></div>';
+    return html;
+  }
+  function eliminarActividadPlan(id, btn) {
+    if (!planEditable() || !st.planActual || !st.planActual.id) return;
+    if (!window.confirm('¿Eliminar esta actividad del Plan de mes?')) return;
+    btn.disabled = true;
+    api('DELETE', '/api/planes/' + encodeURIComponent(st.planActual.id) +
+      '/actividades/' + encodeURIComponent(id)).then(function (r) {
+      if (!r.ok) {
+        btn.disabled = false;
+        toast((r.data && r.data.error) || 'No se pudo eliminar la actividad');
+        return;
+      }
+      toast('Actividad eliminada' + (r.data.bonoEliminado ? ' y bono retirado de Incentivos' : ''));
+      RB.loadRows();
+      cargarIncentivos();
+      st.planTab = 'actividades';
+      abrirPlan();
+    });
   }
   function planHtml() {
     var u = me(), cfg = cfgPlan();
@@ -2162,6 +2226,9 @@
       '<div class="vt-plan-nota">La categoría Diferenciado/Genérico se toma del catálogo de Productos. ' +
       'Los montos individuales son la base para generar las visitas de demanda, seguimiento, activación y cierre.</div>';
     body.innerHTML = html + '<div id="vtPlanActs" class="hide">' + planActividadesHtml() + '</div>';
+    body.querySelectorAll('.vt-act-del').forEach(function (b) {
+      b.onclick = function () { eliminarActividadPlan(b.getAttribute('data-act'), b); };
+    });
     if ($('vtPlanAdd')) $('vtPlanAdd').onclick = function () {
       actualizarResumenPlan();
       var ts = st.planActual.targets.slice();
@@ -2215,7 +2282,7 @@
   }
   function abrirPlan() {
     cargarPlanDatos(function () {
-      st.planTab = 'cartera';
+      if (!st.planTab) st.planTab = 'cartera';
       abrirModal('Plan de mes · ' + MESES[st.planMes - 1] + ' ' + st.planAnio,
         planHtml(), function () {
           pintarCuerpoPlan();

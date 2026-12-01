@@ -148,6 +148,13 @@ son **filas normales de Ventas** con `planId`, `targetId`, `planFase`,
 permisos siguen funcionando igual. El calendario añade una letra de fase (D, S,
 A, C) junto al `$` de venta programada.
 
+**Eliminar actividades**: la pestaña *Actividades* del plan muestra las filas ya
+generadas con fecha, fase, cliente, producto, monto, estado y un botón `×`.
+Ese botón retira la actividad del calendario y actualiza el contador del plan;
+si se elimina una activación con bono pendiente, el bono también se retira de
+*Incentivos*. Solo se pueden borrar actividades `En curso` sin venta realizada;
+lo ya concretado, aprobado o pagado conserva su historial.
+
 **Bonificaciones**: en la pestaña *Bonificaciones* se define la mecánica para el
 cliente y, si aplica, un **monto libre para el vendedor**. Ese bono se crea en
 `incentivos.json` con `tipo: "bonoActivacion"`, nace `Pendiente` y sigue el ciclo

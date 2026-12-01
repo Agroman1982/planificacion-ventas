@@ -1981,6 +1981,42 @@ const server = http.createServer(async (req, res) => {
         plan, generadas: gen.filas.length, bonos: gen.bonos.length, removidas
       });
     }
+    const planActMatch = pathname.match(/^\/api\/planes\/([^/]+)\/actividades\/([^/]+)$/);
+    if (planActMatch && method === 'DELETE') {
+      const plan = planesMes.find(p => p.id === planActMatch[1]);
+      if (!plan) return sendJSON(res, 404, { error: 'Plan no encontrado' });
+      if (!planEdit(me, plan) || !planVisible(me, plan)) {
+        return sendJSON(res, 403, { error: 'No tienes permiso sobre este plan' });
+      }
+      const rowId = planActMatch[2];
+      const md = loadModuleData('ventas');
+      md.rows = md.rows || [];
+      const fila = md.rows.find(r => r.id === rowId && r.planId === plan.id);
+      if (!fila) return sendJSON(res, 404, { error: 'Actividad no encontrada en este plan' });
+      if (fila.estado !== 'En curso' || numero(fila.ventaRealizada) > 0) {
+        return sendJSON(res, 400, { error: 'No se puede eliminar: la actividad ya fue realizada o liquidada. Su historial se conserva.' });
+      }
+      let bono = null;
+      if (fila.incentivoId) {
+        bono = incentivos.find(i => i.id === fila.incentivoId) || null;
+        if (bono && (bono.pagado || bono.estado === 'Aprobado')) {
+          return sendJSON(res, 400, { error: 'No se puede eliminar: el bono de activación ya fue aprobado o pagado.' });
+        }
+      }
+      md.rows = md.rows.filter(r => r.id !== fila.id);
+      saveModuleData('ventas', md);
+      let bonoEliminado = false;
+      if (bono && bono.tipo === 'bonoActivacion') {
+        incentivos = incentivos.filter(i => i.id !== bono.id);
+        saveIncentivos();
+        bonoEliminado = true;
+      }
+      plan.actividades = (md.rows || []).filter(r => r.planId === plan.id).length;
+      plan.bonos = incentivos.filter(i => i.planId === plan.id && i.tipo === 'bonoActivacion').length;
+      plan.updatedAt = Date.now(); plan.updatedBy = me.id;
+      savePlanes();
+      return sendJSON(res, 200, { ok: true, bonoEliminado: bonoEliminado });
+    }
     const planMatch = pathname.match(/^\/api\/planes\/([^/]+)$/);
     if (planMatch && method === 'DELETE') {
       const plan = planesMes.find(p => p.id === planMatch[1]);
