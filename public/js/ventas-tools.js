@@ -155,10 +155,12 @@
       '    <div><label>Filtrar por semana</label><input id="vtFSemana" placeholder="Ej. Sem 42"></div>' +
       '    <div><label>Filtrar por estado</label><select id="vtFEstado"><option value="">Todos</option>' +
       ESTADOS.map(function (e) { return '<option value="' + e + '">' + e + '</option>'; }).join('') + '</select></div>' +
-      '    <div id="vtFOwnerWrap"><label>Vendedor (equipo)</label><select id="vtFOwner"><option value="">Todos</option></select></div>' +
       '    <div><label>Origen</label><select id="vtFOrigen"><option value="">Todos</option>' +
       '<option value="plan">Plan del mes</option><option value="manual">Actividades manuales</option></select></div>' +
       '  </div>' +
+      // Copia oculta: el selector visible vive ahora en el encabezado del
+      // calendario, pero este id se conserva para filtros y panel de metas.
+      '  <div id="vtFOwnerWrap" hidden><select id="vtFOwner"><option value="">Todos</option></select></div>' +
       '</div>';
 
     host.addEventListener('click', function (e) {
@@ -382,6 +384,7 @@
         var id = tr.getAttribute('data-uid');
         st.fOwner = (st.fOwner === id) ? '' : id;
         var sel = $('vtFOwner'); if (sel) sel.value = st.fOwner;
+        var calSel = $('vtCalOwner'); if (calSel) calSel.value = st.fOwner;
         pintarPanelMetas();   // refleja la fila seleccionada
         RB.render();          // aplica el filtro a Calendario / Lista / Resumen
       };
@@ -419,6 +422,7 @@
     st.fSemana = val('vtFSemana');
     st.fEstado = $('vtFEstado') ? $('vtFEstado').value : '';
     st.fOwner = $('vtFOwner') ? $('vtFOwner').value : '';
+    var ownerCal = $('vtCalOwner'); if (ownerCal) ownerCal.value = st.fOwner;
     st.fOrigen = $('vtFOrigen') ? $('vtFOrigen').value : '';
     RB.render();
   }
@@ -1517,9 +1521,31 @@
     var colorOwner = {};
     ids.forEach(function (id, i) { colorOwner[id] = PALETTE[i % PALETTE.length]; });
 
+    // Selector de vendedor dentro del calendario (solo jefes) y mes desplegable.
+    var ownerHtml = '';
+    if (esJefe()) {
+      ownerHtml = '<span class="vt-nav-lbl">Vendedor</span>' +
+        '<select id="vtCalOwner" aria-label="Vendedor (equipo)">' +
+        '<option value="">Todos</option>' + st.usuarios.map(function (x) {
+          return '<option value="' + esc(x.id) + '"' + (x.id === st.fOwner ? ' selected' : '') + '>' +
+            esc(x.name) + (x.id === (me() || {}).id ? ' (yo)' : '') + '</option>';
+        }).join('') + '</select>';
+    }
+    var anioRef = new Date().getFullYear();
+    var yDesde = Math.min(anioRef - 3, st.calY - 1);
+    var yHasta = Math.max(anioRef + 3, st.calY + 1);
+    var mesesHtml = '';
+    for (var y = yDesde; y <= yHasta; y++) {
+      for (var m = 0; m < 12; m++) {
+        mesesHtml += '<option value="' + y + '-' + pad(m + 1) + '"' +
+          (y === st.calY && m === st.calM ? ' selected' : '') + '>' +
+          esc(MESES[m]) + ' ' + y + '</option>';
+      }
+    }
     var html = '<div class="card"><div class="vt-nav">' +
       '<button class="ghost small" id="vtCalPrev">Anterior</button>' +
-      '<b>' + nombre + '</b>' +
+      ownerHtml +
+      '<select id="vtCalMes" aria-label="Mes del calendario">' + mesesHtml + '</select>' +
       '<button class="ghost small" id="vtCalHoy">Hoy</button>' +
       '<button class="ghost small" id="vtCalNext">Siguiente</button></div>' +
       '<div class="cal-scroll"><div class="cal-month">' +
@@ -1587,6 +1613,19 @@
     $('vtCalPrev').onclick = function () { moverCal(-1); };
     $('vtCalNext').onclick = function () { moverCal(1); };
     $('vtCalHoy').onclick = function () { st.calY = new Date().getFullYear(); st.calM = new Date().getMonth(); RB.render(); };
+    var ownerCal = $('vtCalOwner');
+    if (ownerCal) ownerCal.onchange = function () {
+      st.fOwner = ownerCal.value;
+      var base = $('vtFOwner'); if (base) base.value = st.fOwner;
+      RB.render();
+    };
+    var mesCal = $('vtCalMes');
+    if (mesCal) mesCal.onchange = function () {
+      var p = mesCal.value.split('-');
+      if (p.length !== 2) return;
+      st.calY = Number(p[0]); st.calM = Number(p[1]) - 1;
+      RB.render();
+    };
     container.querySelectorAll('[data-row]').forEach(function (c) {
       c.onclick = function () { RB.openDetail(c.getAttribute('data-row')); };
     });
