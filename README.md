@@ -127,6 +127,8 @@ el catálogo de **Key Products** vive ahora dentro del **Gestor de parámetros**
 **Gestor de parámetros** (solo supervisor/admin, pestaña dentro de Plan del mes)
 - Alta, baja y renombrado de actividades KEY.
 - Clientes destacados (estrella y orden arriba en la elección del rep).
+- **Productos Key disponibles**: marcas cuáles podrá elegir el representante en
+  «Elegir Key Product». Sin marcas, se ofrecen todos los Key Products activos.
 - Catálogo de productos con estrella: alta, baja lógica, recategorización y
   exportación a Excel.
 

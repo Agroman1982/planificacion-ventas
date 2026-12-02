@@ -2008,7 +2008,8 @@
       if (rs[1] && rs[1].ok) {
         st.plan.config = {
           actividadesKey: rs[1].data.actividadesKey || [],
-          clientesDestacados: rs[1].data.clientesDestacados || []
+          clientesDestacados: rs[1].data.clientesDestacados || [],
+          productosKey: rs[1].data.productosKey || []
         };
       }
       if (rs[2] && rs[2].ok) st.prodCatalogo = rs[2].data.productos || [];
@@ -2101,8 +2102,10 @@
     var cls = Math.abs(dif) < 0.01 ? 'ok' : 'mal';
     var difTxt = Math.abs(dif) < 0.01 ? 'Cuadra con la meta' :
       (dif < 0 ? 'Faltan ' + money(-dif) : 'Sobra ' + money(dif));
+    var habilitados = (st.plan.config.productosKey || []);
     var opcionesDif = st.prodCatalogo.filter(function (p) {
       return p.esDiferenciado && p.activo !== false &&
+        (!habilitados.length || habilitados.indexOf(p.id) >= 0) &&
         !(d.keyProductos || []).some(function (k) { return k.productoId === p.id; });
     }).map(function (p) {
       return '<option value="' + esc(p.id) + '">' + esc(p.nombre) + '</option>';
@@ -2195,6 +2198,8 @@
   function gestorHtml() {
     var acts = st.plan.config.actividadesKey || [];
     var dest = st.plan.config.clientesDestacados || [];
+    var prodsKey = st.plan.config.productosKey || [];
+    var todosKey = st.prodCatalogo.filter(function (p) { return p.esDiferenciado && p.activo !== false; });
     var html = '<section class="vt-plan-sec"><h3>Actividades KEY PRODUCTS</h3>' +
       '<p class="muted">Estas opciones aparecen en el desplegable de Actividades KEY del plan.</p>' +
       '<div class="vt-plan-add"><input id="vtCfgAct" placeholder="Ej. Lanzamiento"><button class="ghost small" id="vtCfgActAdd">Agregar</button></div>' +
@@ -2209,9 +2214,16 @@
       }).join('') + '</datalist><button class="ghost small" id="vtCfgCliAdd">Marcar</button></div>' +
       '<div class="vt-plan-keys">' + dest.map(function (c) {
         return '<span class="vt-plan-key">★ ' + esc(c) + ' <button class="vt-plan-x" data-cfg-cli-quit="' + esc(c) + '">×</button></span>';
-      }).join('') + '</div>' +
-      '<button id="vtCfgGuardar">Guardar parámetros</button></section>';
+      }).join('') + '</div></section>';
+    html += '<section class="vt-plan-sec"><h3>Productos Key disponibles</h3>' +
+      '<p class="muted">Marca cuáles podrá elegir el representante en «Elegir Key Product». Si no marcas ninguno, se ofrecen todos los Key Products activos.</p>' +
+      '<div id="vtCfgKeyProds" class="vt-cat-checks">' + (todosKey.length ? todosKey.map(function (p) {
+        var marcado = !prodsKey.length || prodsKey.indexOf(p.id) >= 0;
+        return '<label class="vt-cat-check"><input type="checkbox" data-cfg-keyprod="' + esc(p.id) + '"' +
+          (marcado ? ' checked' : '') + '> ' + esc(p.nombre) + '</label>';
+      }).join('') : '<span class="muted">No hay Key Products activos.</span>') + '</div></section>';
     html += '<section class="vt-plan-sec"><h3>Catálogo de productos</h3><div id="vtPlanProductos">' + productosHtml() + '</div></section>';
+    html += '<div class="vt-plan-foot"><button id="vtCfgGuardar">Guardar parámetros</button></div>';
     return html;
   }
 
@@ -2396,10 +2408,14 @@
       };
     });
     if (q('vtCfgGuardar')) q('vtCfgGuardar').onclick = function () {
+      st.plan.config.productosKey = Array.prototype.filter.call(
+        container.querySelectorAll('[data-cfg-keyprod]'), function (c) { return c.checked; }
+      ).map(function (c) { return c.getAttribute('data-cfg-keyprod'); });
       api('PUT', '/api/plan-config', st.plan.config).then(function (r) {
         if (!r.ok) { toast((r.data && r.data.error) || 'No se pudo guardar'); return; }
         st.plan.config.actividadesKey = r.data.actividadesKey || [];
         st.plan.config.clientesDestacados = r.data.clientesDestacados || [];
+        st.plan.config.productosKey = r.data.productosKey || [];
         toast('Parámetros guardados.'); RB.render();
       });
     };

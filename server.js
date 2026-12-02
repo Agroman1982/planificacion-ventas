@@ -183,12 +183,17 @@ function loadPlanData() {
     planConfig.actividadesKey = ACTIVIDADES_KEY_DEFAULT.slice();
   }
   if (!Array.isArray(planConfig.clientesDestacados)) planConfig.clientesDestacados = [];
+  if (!Array.isArray(planConfig.productosKey)) planConfig.productosKey = [];
 }
 function savePlanesMes() { return writeJsonSafe(PLAN_MES_FILE, planesMes); }
 function savePlanConfig() { return writeJsonSafe(PLAN_CONFIG_FILE, planConfig); }
 // La configuracion se expone con el permiso calculado en cada endpoint.
 function configPlanValores() {
-  return { actividadesKey: planConfig.actividadesKey.slice(), clientesDestacados: planConfig.clientesDestacados.slice() };
+  return {
+    actividadesKey: planConfig.actividadesKey.slice(),
+    clientesDestacados: planConfig.clientesDestacados.slice(),
+    productosKey: planConfig.productosKey.slice()
+  };
 }
 
 function metaPara(ownerId, mes, anio) {
@@ -217,6 +222,8 @@ function normalizarPlan(body, ownerId, mes, anio, anterior) {
     .map(kp => {
       const producto = productoPorId(texto(kp && kp.productoId, 60)) || productoPorNombre(texto(kp && kp.nombre, 120));
       if (!producto || !producto.esDiferenciado || vistosKeys.has(producto.id)) return null;
+      if (Array.isArray(planConfig.productosKey) && planConfig.productosKey.length &&
+          planConfig.productosKey.indexOf(producto.id) < 0) return null;
       vistosKeys.add(producto.id);
       return { productoId: producto.id, nombre: producto.nombre };
     })
@@ -548,6 +555,7 @@ function restoreSnapshot(snapshot) {
     planConfig.actividadesKey = ACTIVIDADES_KEY_DEFAULT.slice();
   }
   if (!Array.isArray(planConfig.clientesDestacados)) planConfig.clientesDestacados = [];
+  if (!Array.isArray(planConfig.productosKey)) planConfig.productosKey = [];
   savePlanesMes();
   savePlanConfig();
 
@@ -1691,8 +1699,13 @@ const server = http.createServer(async (req, res) => {
       if (acts.length < 1 || acts.length > 60) return sendJSON(res, 400, { error: 'Debe haber entre 1 y 60 actividades KEY' });
       const destacados = (Array.isArray(body.clientesDestacados) ? body.clientesDestacados : [])
         .map(c => texto(c, 200)).filter(Boolean).slice(0, 500);
+      // Lista corta opcional: vacía significa "todos los Key Products activos".
+      const productosKey = (Array.isArray(body.productosKey) ? body.productosKey : [])
+        .map(id => texto(id, 60))
+        .filter(id => catalogoProductos.some(p => p.id === id && p.esDiferenciado && p.activo !== false));
       planConfig.actividadesKey = acts.filter((a, i) => acts.indexOf(a) === i);
       planConfig.clientesDestacados = destacados.filter((c, i) => destacados.indexOf(c) === i);
+      planConfig.productosKey = productosKey.filter((id, i) => productosKey.indexOf(id) === i);
       planConfig.updatedAt = Date.now();
       planConfig.updatedBy = me.id;
       savePlanConfig();
