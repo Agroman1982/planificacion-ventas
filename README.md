@@ -92,6 +92,43 @@ número de tareas pendientes (también como contador en el botón de la barra):
   «Tareas ToDo» se conserva para asignar. Al guardar la actividad programada
   la tarea se elimina sola.
 
+## Plan del mes
+El selector de vistas de Ventas pasa a ser **Calendario / Plan del mes / Resumen**
+(el botón «Lista» queda oculto). El botón «Productos» se elimina de la barra:
+el catálogo con estrella vive ahora dentro del **Gestor de parámetros**.
+
+**Plan del mes**
+- La meta mensual se toma del panel **Metas** del representante. El rep elige de
+  los 393 clientes del maestro cuáles trabajará y reparte la meta entre ellos.
+- Elige **cuántos productos Key** necesita (no hay un número fijo): se etiquetan
+  A, B, C, D… y deben ser diferenciados del catálogo.
+- Para cada cliente carga el monto de cada Key. La venta de **genéricos** se
+  calcula por diferencia: objetivo del cliente menos la suma de sus Key.
+- **Ventas adicionales** es un monto único con nota opcional para clientes
+  pequeños o eventuales. Un indicador muestra
+  `suma de clientes + adicionales` frente a la meta (en verde si cuadra, en rojo
+  si falta o sobra).
+- Al pulsar un cliente se despliega una cortina con dos bloques plegables:
+  **Sell-out Genéricos** y **Actividades KEY PRODUCTS**. Cada actividad lleva
+  fecha elegida libremente dentro del mes, tipo, producto y descripción.
+- Los tipos de **Sell-out** salen del mismo desplegable de *Tipo de Actividad*
+  (16 opciones) y el producto se elige solo entre los genéricos activos.
+  Los tipos **KEY** salen de la lista configurable del gestor.
+- Cada actividad se crea como una actividad real de Ventas con la etiqueta
+  **P · Plan del mes** en el calendario. Cuenta en metas y exportes; el filtro
+  **Origen** permite ver solo las del plan o solo las manuales. Borrar la
+  actividad desde el plan la retira también del calendario.
+
+**Gestor de parámetros** (solo supervisor/admin, pestaña dentro de Plan del mes)
+- Alta, baja y renombrado de actividades KEY.
+- Clientes destacados (estrella y orden arriba en la elección del rep).
+- Catálogo de productos con estrella: alta, baja lógica, recategorización y
+  exportación a Excel.
+
+Datos en `data/plan-mes.json` y `data/plan-config.json`, incluidos en
+backup/restore. El rep edita solo su plan; supervisor/admin editan parámetros y
+ven los planes de su equipo; el coordinador solo consulta.
+
 ## Campañas de incentivo (pestaña «Incentivos» de Ventas)
 Sistema separado de las actividades y de las metas: no altera el calendario ni los
 registros existentes. Datos en `data/campanas.json` y `data/incentivos.json`,

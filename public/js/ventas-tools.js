@@ -37,9 +37,14 @@
     // Incentivos: campañas, ventas cargadas y permisos que reporta el servidor.
     incCampanas: [], incVentas: [], incCampanaId: '', incPuedeAprobar: false, incPuedeExportar: false,
     prodCatalogo: [], catalogoFiltro: '',
+    // Plan del mes: draft editable, planes del periodo, parametros y pestaña.
+    plan: {
+      mes: 0, anio: 0, ownerId: '', pestaña: 'plan', planes: [], config: { actividadesKey: [], clientesDestacados: [] },
+      draft: null, clienteAbierto: '', curtain: '', cargado: false
+    },
     vista: 'calendario', calY: 0, calM: 0,
     catalogo: { clientes: [], editable: false, total: 0 }, catTrabajo: [],
-    fSemana: '', fEstado: '', fOwner: '',
+    fSemana: '', fEstado: '', fOwner: '', fOrigen: '',
     editUserId: null
   };
 
@@ -136,14 +141,14 @@
       '  <div class="vt-botones">' +
       '    <span class="muted vt-etiqueta">Vistas:</span>' +
       '    <button class="ghost small" data-vt="calendario">Calendario</button>' +
-      '    <button class="ghost small" data-vt="lista">Lista</button>' +
+      '    <button class="ghost small" data-vt="lista" style="display:none" aria-hidden="true">Lista</button>' +
+      '    <button class="ghost small" data-vt="planMes" id="vtBtnPlan">Plan del mes</button>' +
       '    <button class="ghost small" data-vt="resumen">Resumen</button>' +
       '    <span class="vt-spacer" style="flex:1"></span>' +
       '    <button class="ghost small" data-vt="incentivos" id="vtIncentivos" data-orden="10">Incentivos</button>' +
       '    <button class="ghost small" data-vt="metas" id="vtMetas" data-orden="20">Metas</button>' +
       '    <button class="ghost small" data-vt="todo" id="vtTodo" data-orden="30">ToDo <span id="vtTodoNum" class="vt-todo-num cero">0</span></button>' +
       '    <button class="ghost small" data-vt="clientes" id="vtClientes" data-orden="40">Clientes</button>' +
-      '    <button class="ghost small" data-vt="productos" id="vtProductos" data-orden="45">Productos</button>' +
       '    <button class="ghost small" data-vt="usuarios" id="vtUsuarios" data-orden="50">Vendedores</button>' +
       '  </div>' +
       '  <div class="grid vt-filtros">' +
@@ -151,6 +156,8 @@
       '    <div><label>Filtrar por estado</label><select id="vtFEstado"><option value="">Todos</option>' +
       ESTADOS.map(function (e) { return '<option value="' + e + '">' + e + '</option>'; }).join('') + '</select></div>' +
       '    <div id="vtFOwnerWrap"><label>Vendedor (equipo)</label><select id="vtFOwner"><option value="">Todos</option></select></div>' +
+      '    <div><label>Origen</label><select id="vtFOrigen"><option value="">Todos</option>' +
+      '<option value="plan">Plan del mes</option><option value="manual">Actividades manuales</option></select></div>' +
       '  </div>' +
       '</div>';
 
@@ -160,7 +167,7 @@
       accion(b.getAttribute('data-vt'));
     });
 
-    ['vtFSemana', 'vtFEstado', 'vtFOwner'].forEach(function (id) {
+    ['vtFSemana', 'vtFEstado', 'vtFOwner', 'vtFOrigen'].forEach(function (id) {
       var el = $(id);
       if (!el) return;
       el.addEventListener('input', leerFiltros);
@@ -390,7 +397,6 @@
     // El alta de tareas sigue siendo exclusiva de jefes de equipo.
     [['vtIncentivos', true], ['vtMetas', jefe],
       ['vtClientes', u.role === 'admin' || u.role === 'supervisor'],
-      ['vtProductos', esJefeInc()],
       ['vtUsuarios', u.role === 'admin']].forEach(function (p) {
       var el = $(p[0]); if (el) el.classList.toggle('hide', !p[1]);
     });
@@ -413,6 +419,7 @@
     st.fSemana = val('vtFSemana');
     st.fEstado = $('vtFEstado') ? $('vtFEstado').value : '';
     st.fOwner = $('vtFOwner') ? $('vtFOwner').value : '';
+    st.fOrigen = $('vtFOrigen') ? $('vtFOrigen').value : '';
     RB.render();
   }
 
@@ -421,19 +428,22 @@
       if (st.fSemana && String(r.semana || '').toLowerCase().indexOf(st.fSemana.toLowerCase()) < 0) return false;
       if (st.fEstado && r.estado !== st.fEstado) return false;
       if (st.fOwner && r.ownerId !== st.fOwner) return false;
+      if (st.fOrigen === 'plan' && !r.origenPlan) return false;
+      if (st.fOrigen === 'manual' && r.origenPlan) return false;
       return true;
     });
   }
 
   function accion(nombre) {
-    if (nombre === 'lista' || nombre === 'calendario' || nombre === 'resumen' || nombre === 'incentivos') {
+    if (nombre === 'lista' || nombre === 'calendario' || nombre === 'resumen' || nombre === 'incentivos' || nombre === 'planMes') {
       st.vista = nombre === 'lista' ? null : nombre;
       actualizarPermisos();
-      if (nombre === 'incentivos') {
+      if (nombre === 'incentivos' || nombre === 'planMes') {
         var meta = $('vtMetaTop'), todo = $('vtTodoTop');
         if (meta) meta.classList.add('hide');
         if (todo) todo.classList.add('hide');
-        cargarIncentivos(function () { RB.render(); });
+        if (nombre === 'incentivos') cargarIncentivos(function () { RB.render(); });
+        else cargarPlanDatos(function () { RB.render(); });
       } else {
         var meta2 = $('vtMetaTop'), todo2 = $('vtTodoTop');
         if (meta2) meta2.classList.remove('hide');
@@ -447,7 +457,6 @@
     if (nombre === 'todo') abrirTodo();
     if (nombre === 'clientes') abrirClientes();
     if (nombre === 'usuarios') abrirUsuarios();
-    if (nombre === 'productos') abrirProductos();
   }
 
   // ------------------------------------------------------------------
@@ -1541,10 +1550,13 @@
         var programada = Number(r.ventaConcretar) || 0;
         var dolar = programada > 0
           ? '<span class="cal-mark money" title="Venta programada: ' + esc(money(programada)) + '">$</span>' : '';
+        var planChip = r.origenPlan
+          ? '<span class="cal-mark plan" title="Creada desde Plan del mes">P</span>' : '';
         var tip = (porVendedor ? (on[r.ownerId] || '') + ' — ' : '') + (r.cliente || '') + ' · ' + (r.estado || 'En curso') +
-          (programada > 0 ? ' · Venta programada: ' + money(programada) : '');
+          (programada > 0 ? ' · Venta programada: ' + money(programada) : '') +
+          (r.origenPlan ? ' · Plan del mes' : '');
         html += '<span class="cal-chip" data-row="' + esc(r.id) + '" title="' + esc(tip) + '" style="background:' + color + ';color:' + tinta(color) + '">' +
-          marca + dolar + esc(r.cliente || r.trabajo || 'Actividad') + '</span>';
+          marca + dolar + planChip + esc(r.cliente || r.trabajo || 'Actividad') + '</span>';
       });
       if (delDia.length > 8) html += '<span class="muted">+' + (delDia.length - 8) + ' más</span>';
       html += '</div>';
@@ -1568,6 +1580,7 @@
       (oportunidades.length ? ' &middot; <b class="cal-oportunidades">' + oportunidades.length + ' en ' +
         esc(MESES[st.calM]) + ' por ' + esc(money(totalOportunidades)) + '</b>' : ' (US$)') +
       '</span>' +
+      '<span><span class="cal-mark plan">P</span> Plan del mes</span>' +
       '</div></div>';
     container.innerHTML = html;
 
@@ -1896,6 +1909,513 @@
   }
 
   // ------------------------------------------------------------------
+  // Plan del mes: metas por cliente, Key Products dinámicos y actividades
+  // que se crean como filas reales de Ventas (con etiqueta "Plan").
+  // ------------------------------------------------------------------
+  function tiposDeActividad() {
+    var s = RB.schema(), f = s && s.schema && s.schema.fields.filter(function (x) { return x.name === 'tipoActividad'; })[0];
+    return f && Array.isArray(f.options) ? f.options : [];
+  }
+  function puedeVerOwner(id) {
+    if (!id) return false;
+    if (id === me().id) return true;
+    return st.usuarios.some(function (u) { return u.id === id; });
+  }
+  function puedeEditarOwner() {
+    if (!st.plan.puedeEditar) return false;
+    if (st.plan.ownerId === me().id) return true;
+    return esJefeInc();
+  }
+  function metaDeOwner() {
+    var g = (st.plan.goals || []).filter(function (x) { return x.userId === st.plan.ownerId; })[0];
+    return g ? Number(g.amount) || 0 : 0;
+  }
+  function planActual() {
+    return st.plan.planes.filter(function (p) { return p.ownerId === st.plan.ownerId; })[0] || null;
+  }
+  function nuevoDraft() {
+    return {
+      id: '', ownerId: st.plan.ownerId, mes: st.plan.mes, anio: st.plan.anio,
+      metaTotal: metaDeOwner(), keyProductos: [], clientes: [],
+      ventasAdicionales: { monto: 0, nota: '' }, actividades: []
+    };
+  }
+  function sincronizarDraft() {
+    var p = planActual();
+    if (p) {
+      st.plan.draft = JSON.parse(JSON.stringify(p));
+      st.plan.draft.actividades = Array.isArray(p.actividades) ? p.actividades.slice() : [];
+      st.plan.draft.clientes = (p.clientes || []).map(function (c) {
+        return Object.assign({}, c, { key: Array.isArray(c.key) ? c.key : [] });
+      });
+      st.plan.draft.keyProductos = Array.isArray(p.keyProductos) ? p.keyProductos : [];
+    } else {
+      st.plan.draft = nuevoDraft();
+    }
+  }
+  function cargarPlanDatos(cb) {
+    if (!st.plan.mes) { st.plan.mes = st.calM + 1; st.plan.anio = st.calY; }
+    var q = '?mes=' + st.plan.mes + '&anio=' + st.plan.anio;
+    Promise.all([
+      api('GET', '/api/plan-mes' + q),
+      api('GET', '/api/plan-config'),
+      api('GET', '/api/productos' + (esJefeInc() ? '?incluirInactivos=1' : '')),
+      api('GET', '/api/goals?month=' + st.plan.mes + '&year=' + st.plan.anio)
+    ]).then(function (rs) {
+      if (rs[0] && rs[0].ok) {
+        st.plan.planes = rs[0].data.planes || [];
+        st.plan.puedeEditar = rs[0].data.puedeEditar !== false;
+      }
+      if (rs[1] && rs[1].ok) {
+        st.plan.config = {
+          actividadesKey: rs[1].data.actividadesKey || [],
+          clientesDestacados: rs[1].data.clientesDestacados || []
+        };
+      }
+      if (rs[2] && rs[2].ok) st.prodCatalogo = rs[2].data.productos || [];
+      if (rs[3] && rs[3].ok) st.plan.goals = rs[3].data.goals || [];
+      var vendedores = st.usuarios.filter(esVendedor);
+      if (!puedeVerOwner(st.plan.ownerId) ||
+          (!esVendedor(me()) && st.plan.ownerId === me().id && vendedores.length)) {
+        st.plan.ownerId = vendedores.length ? vendedores[0].id : (me() ? me().id : '');
+      }
+      st.plan.cargado = true;
+      sincronizarDraft();
+      if (cb) cb();
+    }).catch(function () { toast('No se pudo cargar el Plan del mes.'); });
+  }
+  function sumaKey(c) {
+    return (c.key || []).reduce(function (s, k) { return s + (Number(k.monto) || 0); }, 0);
+  }
+  function genericoDe(c) { return Math.max(0, (Number(c.objetivo) || 0) - sumaKey(c)); }
+  function resumenDraft() {
+    var d = st.plan.draft || nuevoDraft();
+    var clientes = (d.clientes || []).reduce(function (s, c) { return s + (Number(c.objetivo) || 0); }, 0);
+    var ad = Number(d.ventasAdicionales && d.ventasAdicionales.monto) || 0;
+    var meta = Number(d.metaTotal) || 0;
+    return { clientes: clientes, adicionales: ad, total: clientes + ad, meta: meta, diferencia: clientes + ad - meta };
+  }
+  function guardarPlan(cb) {
+    var d = st.plan.draft;
+    if (!d) return;
+    if (!puedeEditarOwner()) { toast('No tienes permiso para editar este plan.'); return; }
+    var clientes = (d.clientes || []).filter(function (c) { return c.cliente; }).map(function (c) {
+      return { id: c.id, cliente: c.cliente, objetivo: Number(c.objetivo) || 0,
+        key: (c.key || []).map(function (k) { return { productoId: k.productoId, monto: Number(k.monto) || 0 }; }) };
+    });
+    var body = {
+      mes: st.plan.mes, anio: st.plan.anio, ownerId: st.plan.ownerId,
+      keyProductos: (d.keyProductos || []).map(function (k) { return { productoId: k.productoId, nombre: k.nombre }; }),
+      clientes: clientes,
+      ventasAdicionales: { monto: Number(d.ventasAdicionales && d.ventasAdicionales.monto) || 0,
+        nota: d.ventasAdicionales && d.ventasAdicionales.nota || '' }
+    };
+    return api('POST', '/api/plan-mes', body).then(function (r) {
+      if (!r.ok) { toast((r.data && r.data.error) || 'No se pudo guardar el plan.'); if (cb) cb(false); return; }
+      var p = r.data.plan;
+      var idx = -1;
+      st.plan.planes.forEach(function (x, i) { if (x.ownerId === p.ownerId) idx = i; });
+      if (idx >= 0) st.plan.planes[idx] = p; else st.plan.planes.push(p);
+      st.plan.draft = JSON.parse(JSON.stringify(p));
+      st.plan.draft.actividades = (p.actividades || []).slice();
+      toast('Plan guardado.');
+      if (cb) cb(true);
+      return true;
+    });
+  }
+
+  function renderPlan(container) {
+    if (!st.plan.cargado) { container.innerHTML = '<p class="muted">Cargando Plan del mes...</p>'; cargarPlanDatos(function () { RB.render(); }); return; }
+    if (!st.plan.draft) sincronizarDraft();
+    var editable = puedeEditarOwner();
+    var d = st.plan.draft, r = resumenDraft();
+    var ownerOpts = st.usuarios.filter(function (u) { return esVendedor(u) || u.id === st.plan.ownerId; }).map(function (u) {
+      return '<option value="' + esc(u.id) + '"' + (u.id === st.plan.ownerId ? ' selected' : '') + '>' + esc(u.name) + '</option>';
+    }).join('');
+    var pestañaPlan = st.plan.pestaña !== 'config';
+    var html = '<div class="vt-plan">' +
+      '<div class="vt-plan-head">' +
+      '<h2>Plan del mes</h2>' +
+      '<div class="vt-plan-nav"><button class="ghost small" id="vtPlanPrev">◀</button>' +
+      '<strong>' + MESES[st.plan.mes - 1] + ' ' + st.plan.anio + '</strong>' +
+      '<button class="ghost small" id="vtPlanNext">▶</button></div>' +
+      '<select id="vtPlanOwner"' + (esJefe() ? '' : ' disabled') + '>' + ownerOpts + '</select>' +
+      (editable ? '<button id="vtPlanGuardar">Guardar plan</button>' : '<span class="muted">Solo lectura</span>') +
+      (editable && d.id ? '<button class="ghost small" id="vtPlanBorrar">Eliminar plan</button>' : '') +
+      '</div>' +
+      '<div class="vt-plan-tabs">' +
+      '<button data-plantab="plan" class="' + (pestañaPlan ? 'activo' : '') + '">Plan del mes</button>' +
+      (esJefeInc() ? '<button data-plantab="config" class="' + (!pestañaPlan ? 'activo' : '') + '">Gestor de parámetros</button>' : '') +
+      '</div>';
+    if (pestañaPlan) {
+      html += planHtml(d, r, editable);
+    } else {
+      html += gestorHtml();
+    }
+    html += '</div>';
+    container.innerHTML = html;
+    wirePlan(container, editable);
+  }
+
+  function planHtml(d, r, editable) {
+    var dif = r.diferencia;
+    var cls = Math.abs(dif) < 0.01 ? 'ok' : 'mal';
+    var difTxt = Math.abs(dif) < 0.01 ? 'Cuadra con la meta' :
+      (dif < 0 ? 'Faltan ' + money(-dif) : 'Sobra ' + money(dif));
+    var opcionesDif = st.prodCatalogo.filter(function (p) {
+      return p.esDiferenciado && p.activo !== false &&
+        !(d.keyProductos || []).some(function (k) { return k.productoId === p.id; });
+    }).map(function (p) {
+      return '<option value="' + esc(p.id) + '">' + esc(p.nombre) + '</option>';
+    }).join('');
+    var html = '<div class="vt-plan-resumen">' +
+      '<div><span class="k">Meta del mes</span><span class="v">' + money(r.meta) + '</span></div>' +
+      '<div><span class="k">Clientes Prisma</span><span class="v">' + money(r.clientes) + '</span></div>' +
+      '<div><span class="k">Ventas adicionales</span><span class="v">' + money(r.adicionales) + '</span></div>' +
+      '<div class="' + cls + '"><span class="k">Resultado</span><span class="v">' + difTxt + '</span></div>' +
+      '</div>';
+    // Key products: cantidad libre, etiquetados A, B, C, D...
+    html += '<section class="vt-plan-sec"><h3>Productos Key del mes</h3>' +
+      '<p class="muted">Elige cuántos productos Key necesitas. Pueden ser los que llevan estrella en el catálogo.</p>' +
+      '<div class="vt-plan-keys">' + ((d.keyProductos || []).map(function (k) {
+        return '<span class="vt-plan-key">' + esc(k.etiqueta) + ' · ' + esc(k.nombre) +
+          (editable ? ' <button class="vt-plan-x" data-key-quit="' + esc(k.productoId) + '">×</button>' : '') + '</span>';
+      }).join('') || '<span class="muted">Aún no elegiste productos Key.</span>') + '</div>';
+    if (editable) {
+      html += '<div class="vt-plan-add"><select id="vtPlanKeyNuevo"><option value="">Elegir producto diferenciado</option>' + opcionesDif + '</select>' +
+        '<button class="ghost small" id="vtPlanKeyAdd">Agregar Key</button></div>';
+    }
+    html += '</section>';
+    // Clientes
+    html += '<section class="vt-plan-sec"><h3>Clientes Prisma del mes</h3>';
+    if (editable) {
+      var dest = st.plan.config.clientesDestacados || [];
+      html += '<div class="vt-plan-add"><input id="vtPlanCliBuscar" list="vtPlanCliDatos" placeholder="Buscar cliente">' +
+        '<datalist id="vtPlanCliDatos">' + (st.catalogo.clientes || []).map(function (c) {
+          return '<option value="' + esc(c) + '"></option>';
+        }).join('') + '</datalist>' +
+        '<button class="ghost small" id="vtPlanCliAdd">Agregar cliente</button></div>';
+      if (dest.length) {
+        html += '<div class="vt-plan-dest">' + dest.map(function (c) {
+          return '<button class="ghost small" data-cli-dest-add="' + esc(c) + '">★ ' + esc(c) + '</button>';
+        }).join('') + '</div>';
+      }
+    }
+    var clientes = d.clientes || [];
+    html += '<div id="vtPlanClientes">' + (clientes.length ? clientes.map(function (c) {
+      var abierto = st.plan.clienteAbierto === c.id;
+      var actSell = (d.actividades || []).filter(function (a) { return a.cliente === c.cliente && a.categoria === 'sellout'; });
+      var actKey = (d.actividades || []).filter(function (a) { return a.cliente === c.cliente && a.categoria === 'key'; });
+      var keyCells = (d.keyProductos || []).map(function (k) {
+        var val = (c.key || []).filter(function (x) { return x.productoId === k.productoId; })[0];
+        return '<div><label>' + esc(k.etiqueta) + ' · ' + esc(k.nombre) + '</label>' +
+          '<input type="number" min="0" step="0.01" data-key-mon="' + esc(c.id) + '|' + esc(k.productoId) + '" value="' + (val ? val.monto : 0) + '"' + (editable ? '' : ' disabled') + '></div>';
+      }).join('');
+      return '<div class="vt-plan-cliente">' +
+        '<div class="vt-plan-clihead" data-cli-open="' + esc(c.id) + '">' +
+        '<span class="vt-plan-flecha">' + (abierto ? '▾' : '▸') + '</span>' +
+        '<strong>' + esc(c.cliente) + '</strong>' +
+        '<span class="muted">Objetivo ' + money(c.objetivo) + ' · Genérico ' + money(genericoDe(c)) + '</span>' +
+        (editable ? '<button class="vt-plan-x" data-cli-quit="' + esc(c.id) + '">×</button>' : '') +
+        '</div>' +
+        (abierto ? '<div class="vt-plan-curtain abierto"><div class="grid">' +
+          '<div><label>Objetivo del cliente (US$)</label><input type="number" min="0" step="0.01" data-cli-obj="' + esc(c.id) + '" value="' + (Number(c.objetivo) || 0) + '"' + (editable ? '' : ' disabled') + '></div>' +
+          keyCells + '</div>' +
+          '<div class="vt-plan-generic">Venta de genéricos (automática): <strong>' + money(genericoDe(c)) + '</strong></div>' +
+          '<div class="vt-plan-curtains">' +
+          cortinaHtml('sellout', 'Sell-out Genéricos', c, actSell, editable) +
+          cortinaHtml('key', 'Actividades KEY PRODUCTS', c, actKey, editable) +
+          '</div></div>' : '') +
+        '</div>';
+    }).join('') : '<p class="muted">Agrega clientes para empezar el plan.</p>') + '</div>';
+    html += '</section>';
+    html += '<section class="vt-plan-sec"><h3>Ventas adicionales</h3>' +
+      '<p class="muted">Ventas con clientes pequeños o eventuales que completan la meta.</p>' +
+      '<div class="grid"><div><label>Monto (US$)</label><input type="number" min="0" step="0.01" id="vtPlanAdMonto" value="' + ((d.ventasAdicionales || {}).monto || 0) + '"' + (editable ? '' : ' disabled') + '></div>' +
+      '<div><label>Nota (opcional)</label><input id="vtPlanAdNota" value="' + esc((d.ventasAdicionales || {}).nota || '') + '"' + (editable ? '' : ' disabled') + '></div></div></section>';
+    return html;
+  }
+
+  function cortinaHtml(tipo, titulo, cliente, acts, editable) {
+    var abierto = st.plan.curtain === cliente.id + '|' + tipo;
+    return '<div class="vt-plan-curtain2">' +
+      '<button class="vt-plan-curhead" data-cur-open="' + esc(cliente.id) + '|' + tipo + '">' +
+      (abierto ? '▾' : '▸') + ' ' + titulo + ' <span class="muted">(' + acts.length + ')</span></button>' +
+      (abierto ? '<div class="vt-plan-curbody">' +
+        (acts.length ? acts.map(function (a) {
+          return '<div class="vt-plan-act"><span class="vt-plan-fecha">' + esc(fmtFecha(a.fecha)) + '</span>' +
+            '<span>' + esc(a.tipo) + (a.producto ? ' · ' + esc(a.producto) : '') + '</span>' +
+            '<span class="muted">' + esc(a.descripcion || '') + (a.monto ? ' · ' + money(a.monto) : '') + '</span>' +
+            (editable ? '<button class="vt-plan-x" data-act-del="' + esc(a.rowId || a.id) + '">×</button>' : '') + '</div>';
+        }).join('') : '<p class="muted">Sin actividades planificadas.</p>') +
+        (editable ? '<button class="ghost small" data-act-add="' + esc(cliente.cliente) + '|' + tipo + '">+ Agregar actividad</button>' : '') +
+        '</div>' : '') +
+      '</div>';
+  }
+
+  function gestorHtml() {
+    var acts = st.plan.config.actividadesKey || [];
+    var dest = st.plan.config.clientesDestacados || [];
+    var html = '<section class="vt-plan-sec"><h3>Actividades KEY PRODUCTS</h3>' +
+      '<p class="muted">Estas opciones aparecen en el desplegable de Actividades KEY del plan.</p>' +
+      '<div class="vt-plan-add"><input id="vtCfgAct" placeholder="Ej. Lanzamiento"><button class="ghost small" id="vtCfgActAdd">Agregar</button></div>' +
+      '<div class="vt-plan-keys">' + acts.map(function (a) {
+        return '<span class="vt-plan-key">' + esc(a) + ' <button class="vt-plan-x" data-cfg-act-quit="' + esc(a) + '">×</button></span>';
+      }).join('') + '</div></section>';
+    html += '<section class="vt-plan-sec"><h3>Clientes destacados</h3>' +
+      '<p class="muted">Aparecen con estrella y arriba en la elección del plan. El representante puede elegir cualquier cliente.</p>' +
+      '<div class="vt-plan-add"><input id="vtCfgCli" list="vtCfgCliDatos" placeholder="Cliente">' +
+      '<datalist id="vtCfgCliDatos">' + (st.catalogo.clientes || []).map(function (c) {
+        return '<option value="' + esc(c) + '"></option>';
+      }).join('') + '</datalist><button class="ghost small" id="vtCfgCliAdd">Marcar</button></div>' +
+      '<div class="vt-plan-keys">' + dest.map(function (c) {
+        return '<span class="vt-plan-key">★ ' + esc(c) + ' <button class="vt-plan-x" data-cfg-cli-quit="' + esc(c) + '">×</button></span>';
+      }).join('') + '</div>' +
+      '<button id="vtCfgGuardar">Guardar parámetros</button></section>';
+    html += '<section class="vt-plan-sec"><h3>Catálogo de productos</h3><div id="vtPlanProductos">' + productosHtml() + '</div></section>';
+    return html;
+  }
+
+  function wireProductos(base) {
+    base = base || document;
+    var buscar = base.querySelector ? base.querySelector('#vtProdBuscar') : $('vtProdBuscar');
+    var filtro = base.querySelector ? base.querySelector('#vtProdFiltro') : $('vtProdFiltro');
+    var add = base.querySelector ? base.querySelector('#vtProdAdd') : $('vtProdAdd');
+    var excel = base.querySelector ? base.querySelector('#vtProdExcel') : $('vtProdExcel');
+    if (buscar) buscar.oninput = pintarProductos;
+    if (filtro) filtro.onchange = pintarProductos;
+    if (add) add.onclick = function () {
+      var nombre = (base.querySelector ? base.querySelector('#vtProdNuevo') : $('vtProdNuevo')).value.trim();
+      if (!nombre) { toast('Escribe el nombre del producto'); return; }
+      api('POST', '/api/productos', { nombre: nombre, esDiferenciado: base.querySelector('#vtProdDif').value === '1' }).then(function (r) {
+        if (!r.ok) { toast((r.data && r.data.error) || 'No se pudo agregar'); return; }
+        cargarCatalogoProductos(function () { pintarProductos(); });
+      });
+    };
+    if (excel) excel.onclick = function () {
+      if (typeof RainbowXLSX === 'undefined') { toast('No se pudo cargar el generador de Excel.'); return; }
+      RainbowXLSX.descargar('catalogo_productos_' + hoy() + '.xlsx', [{
+        name: 'Catálogo',
+        cols: [{ label: 'Producto', width: 32, type: 'text' }, { label: 'Categoría', width: 18, type: 'text' }, { label: 'Estado', width: 14, type: 'text' }],
+        rows: st.prodCatalogo.map(function (p) { return [p.nombre, p.esDiferenciado ? 'Diferenciado' : 'Genérico', p.activo === false ? 'Retirado' : 'Activo']; })
+      }]);
+    };
+    pintarProductos();
+  }
+
+  function wirePlan(container, editable) {
+    var q = function (id) { return container.querySelector ? container.querySelector('#' + id) : $(id); };
+    var prev = q('vtPlanPrev'), next = q('vtPlanNext');
+    if (prev) prev.onclick = function () {
+      st.plan.mes--; if (st.plan.mes < 1) { st.plan.mes = 12; st.plan.anio--; }
+      st.plan.clienteAbierto = ''; st.plan.curtain = ''; cargarPlanDatos(function () { RB.render(); });
+    };
+    if (next) next.onclick = function () {
+      st.plan.mes++; if (st.plan.mes > 12) { st.plan.mes = 1; st.plan.anio++; }
+      st.plan.clienteAbierto = ''; st.plan.curtain = ''; cargarPlanDatos(function () { RB.render(); });
+    };
+    var owner = q('vtPlanOwner');
+    if (owner) owner.onchange = function () {
+      st.plan.ownerId = owner.value; st.plan.clienteAbierto = ''; st.plan.curtain = '';
+      sincronizarDraft(); RB.render();
+    };
+    container.querySelectorAll('[data-plantab]').forEach(function (b) {
+      b.onclick = function () { st.plan.pestaña = b.getAttribute('data-plantab'); RB.render(); };
+    });
+    if (q('vtPlanGuardar')) q('vtPlanGuardar').onclick = function () { guardarPlan(function () { RB.render(); }); };
+    if (q('vtPlanBorrar')) q('vtPlanBorrar').onclick = function () {
+      if (!confirm('¿Eliminar el plan y todas sus actividades del calendario?')) return;
+      api('DELETE', '/api/plan-mes/' + encodeURIComponent(st.plan.draft.id)).then(function (r) {
+        if (!r.ok) { toast((r.data && r.data.error) || 'No se pudo eliminar'); return; }
+        st.plan.planes = st.plan.planes.filter(function (p) { return p.id !== st.plan.draft.id; });
+        sincronizarDraft(); RB.loadRows(); RB.render();
+      });
+    };
+    if (editable && q('vtPlanKeyAdd')) q('vtPlanKeyAdd').onclick = function () {
+      var id = q('vtPlanKeyNuevo').value; if (!id) { toast('Elige un producto'); return; }
+      var p = productoDeCatalogo(id); if (!p) return;
+      if ((st.plan.draft.keyProductos || []).some(function (k) { return k.productoId === id; })) return;
+      st.plan.draft.keyProductos.push({ productoId: id, nombre: p.nombre,
+        etiqueta: String.fromCharCode(65 + st.plan.draft.keyProductos.length) });
+      RB.render();
+    };
+    container.querySelectorAll('[data-key-quit]').forEach(function (b) {
+      b.onclick = function () {
+        var id = b.getAttribute('data-key-quit');
+        var d = st.plan.draft;
+        d.keyProductos = (d.keyProductos || []).filter(function (k) { return k.productoId !== id; });
+        d.keyProductos.forEach(function (k, i) { k.etiqueta = String.fromCharCode(65 + i); });
+        (d.clientes || []).forEach(function (c) { c.key = (c.key || []).filter(function (k) { return k.productoId !== id; }); });
+        RB.render();
+      };
+    });
+    if (editable && q('vtPlanCliAdd')) q('vtPlanCliAdd').onclick = function () {
+      var nombre = q('vtPlanCliBuscar').value.trim(); if (!nombre) { toast('Escribe un cliente'); return; }
+      if ((st.plan.draft.clientes || []).some(function (c) { return norm(c.cliente) === norm(nombre); })) { toast('Ese cliente ya está en el plan'); return; }
+      st.plan.draft.clientes.push({ id: uidLocal('cli'), cliente: nombre, objetivo: 0,
+        key: (st.plan.draft.keyProductos || []).map(function (k) {
+          return { productoId: k.productoId, nombre: k.nombre, etiqueta: k.etiqueta, monto: 0 };
+        }) });
+      RB.render();
+    };
+    container.querySelectorAll('[data-cli-dest-add]').forEach(function (b) {
+      b.onclick = function () {
+        var nombre = b.getAttribute('data-cli-dest-add');
+        var input = q('vtPlanCliBuscar'); if (input) input.value = nombre;
+        if (q('vtPlanCliAdd')) q('vtPlanCliAdd').click();
+      };
+    });
+    container.querySelectorAll('[data-cli-open]').forEach(function (b) {
+      b.onclick = function (e) {
+        if (e.target.closest('button') && e.target !== b) return;
+        var id = b.getAttribute('data-cli-open');
+        st.plan.clienteAbierto = st.plan.clienteAbierto === id ? '' : id;
+        RB.render();
+      };
+    });
+    container.querySelectorAll('[data-cli-quit]').forEach(function (b) {
+      b.onclick = function () {
+        var id = b.getAttribute('data-cli-quit');
+        var c = (st.plan.draft.clientes || []).filter(function (x) { return x.id === id; })[0];
+        st.plan.draft.clientes = st.plan.draft.clientes.filter(function (x) { return x.id !== id; });
+        if (c) st.plan.draft.actividades = (st.plan.draft.actividades || []).filter(function (a) { return a.cliente !== c.cliente; });
+        RB.render();
+      };
+    });
+    container.querySelectorAll('[data-cli-obj]').forEach(function (el) {
+      el.onchange = function () {
+        var id = el.getAttribute('data-cli-obj');
+        var c = (st.plan.draft.clientes || []).filter(function (x) { return x.id === id; })[0];
+        if (c) { c.objetivo = Number(el.value) || 0; RB.render(); }
+      };
+    });
+    container.querySelectorAll('[data-key-mon]').forEach(function (el) {
+      el.onchange = function () {
+        var p = el.getAttribute('data-key-mon').split('|');
+        var c = (st.plan.draft.clientes || []).filter(function (x) { return x.id === p[0]; })[0];
+        if (!c) return;
+        var k = (c.key || []).filter(function (x) { return x.productoId === p[1]; })[0];
+        if (k) { k.monto = Number(el.value) || 0; RB.render(); }
+      };
+    });
+    if (q('vtPlanAdMonto')) q('vtPlanAdMonto').onchange = function () {
+      st.plan.draft.ventasAdicionales.monto = Number(this.value) || 0; RB.render();
+    };
+    if (q('vtPlanAdNota')) q('vtPlanAdNota').onchange = function () {
+      st.plan.draft.ventasAdicionales.nota = this.value; RB.render();
+    };
+    container.querySelectorAll('[data-cur-open]').forEach(function (b) {
+      b.onclick = function () {
+        var k = b.getAttribute('data-cur-open');
+        st.plan.curtain = st.plan.curtain === k ? '' : k; RB.render();
+      };
+    });
+    container.querySelectorAll('[data-act-add]').forEach(function (b) {
+      b.onclick = function () {
+        var p = b.getAttribute('data-act-add').split('|');
+        abrirActividadPlan(p[0], p[1]);
+      };
+    });
+    container.querySelectorAll('[data-act-del]').forEach(function (b) {
+      b.onclick = function () {
+        var id = b.getAttribute('data-act-del');
+        if (!confirm('¿Eliminar esta actividad del plan y del calendario?')) return;
+        api('DELETE', '/api/plan-mes/' + encodeURIComponent(st.plan.draft.id) + '/actividades/' + encodeURIComponent(id)).then(function (r) {
+          if (!r.ok) { toast((r.data && r.data.error) || 'No se pudo eliminar'); return; }
+          st.plan.draft.actividades = (st.plan.draft.actividades || []).filter(function (a) { return a.rowId !== id && a.id !== id; });
+          RB.loadRows(); RB.render();
+        });
+      };
+    });
+    if (st.plan.pestaña === 'config') wireConfig(container);
+  }
+
+  function wireConfig(container) {
+    var q = function (id) { return container.querySelector ? container.querySelector('#' + id) : $(id); };
+    if (q('vtCfgActAdd')) q('vtCfgActAdd').onclick = function () {
+      var v = q('vtCfgAct').value.trim(); if (!v) return;
+      if (st.plan.config.actividadesKey.indexOf(v) < 0) st.plan.config.actividadesKey.push(v);
+      q('vtCfgAct').value = ''; RB.render();
+    };
+    container.querySelectorAll('[data-cfg-act-quit]').forEach(function (b) {
+      b.onclick = function () {
+        var v = b.getAttribute('data-cfg-act-quit');
+        st.plan.config.actividadesKey = st.plan.config.actividadesKey.filter(function (x) { return x !== v; });
+        RB.render();
+      };
+    });
+    if (q('vtCfgCliAdd')) q('vtCfgCliAdd').onclick = function () {
+      var v = q('vtCfgCli').value.trim(); if (!v) return;
+      if (st.plan.config.clientesDestacados.indexOf(v) < 0) st.plan.config.clientesDestacados.push(v);
+      q('vtCfgCli').value = ''; RB.render();
+    };
+    container.querySelectorAll('[data-cfg-cli-quit]').forEach(function (b) {
+      b.onclick = function () {
+        var v = b.getAttribute('data-cfg-cli-quit');
+        st.plan.config.clientesDestacados = st.plan.config.clientesDestacados.filter(function (x) { return x !== v; });
+        RB.render();
+      };
+    });
+    if (q('vtCfgGuardar')) q('vtCfgGuardar').onclick = function () {
+      api('PUT', '/api/plan-config', st.plan.config).then(function (r) {
+        if (!r.ok) { toast((r.data && r.data.error) || 'No se pudo guardar'); return; }
+        st.plan.config.actividadesKey = r.data.actividadesKey || [];
+        st.plan.config.clientesDestacados = r.data.clientesDestacados || [];
+        toast('Parámetros guardados.'); RB.render();
+      });
+    };
+    var prods = q('vtPlanProductos'); if (prods) wireProductos(prods);
+  }
+
+  function uidLocal(prefix) { return prefix + '_' + Math.random().toString(36).slice(2, 10); }
+
+  function abrirActividadPlan(cliente, categoria) {
+    var d = st.plan.draft;
+    if (!d || !d.id) {
+      toast('Guarda el plan antes de agregar actividades.');
+      return;
+    }
+    var esKey = categoria === 'key';
+    var tipos = esKey ? (st.plan.config.actividadesKey || []) : tiposDeActividad();
+    var prods = esKey ? (d.keyProductos || []).map(function (k) {
+      return { id: k.productoId, nombre: k.nombre };
+    }) : st.prodCatalogo.filter(function (p) { return !p.esDiferenciado && p.activo !== false; });
+    var prefijo = st.plan.anio + '-' + pad(st.plan.mes) + '-';
+    var porDefecto = prefijo + pad(Math.min(new Date().getDate(), new Date(st.plan.anio, st.plan.mes, 0).getDate()));
+    var html = '<div class="vt-inc-cond"><strong>' + esc(cliente) + '</strong> · ' +
+      (esKey ? 'Actividad KEY PRODUCTS' : 'Sell-out Genéricos') + '</div>' +
+      '<div class="grid">' +
+      '<div><label>Fecha *</label><input type="date" id="vtActFecha" value="' + porDefecto + '" min="' + prefijo + '01" max="' + prefijo + pad(new Date(st.plan.anio, st.plan.mes, 0).getDate()) + '"></div>' +
+      '<div><label>Tipo de actividad *</label><select id="vtActTipo">' + tipos.map(function (t) {
+        return '<option value="' + esc(t) + '">' + esc(t) + '</option>';
+      }).join('') + '</select></div>' +
+      '<div><label>Producto *</label><select id="vtActProd">' + prods.map(function (p) {
+        return '<option value="' + esc(p.id) + '">' + esc(p.nombre) + '</option>';
+      }).join('') + '</select></div>' +
+      '<div><label>Venta programada (US$)</label><input type="number" min="0" step="0.01" id="vtActMonto" value="0"></div>' +
+      '<div style="grid-column:1/-1"><label>Descripción</label><textarea id="vtActDesc" placeholder="Qué se hará en esta actividad"></textarea></div>' +
+      '</div><div id="vtActErr" class="vt-err"></div>' +
+      '<button id="vtActGuardar">Guardar actividad</button>';
+    abrirModal('Nueva actividad del plan', html, function () {
+      $('vtActGuardar').onclick = function () {
+        var body = {
+          cliente: cliente, categoria: categoria, fecha: val('vtActFecha'),
+          tipo: val('vtActTipo'), productoId: val('vtActProd'),
+          monto: Number(val('vtActMonto')) || 0, descripcion: val('vtActDesc')
+        };
+        api('POST', '/api/plan-mes/' + encodeURIComponent(d.id) + '/actividades', body).then(function (r) {
+          if (!r.ok) { error('vtActErr', (r.data && r.data.error) || 'No se pudo guardar'); return; }
+          d.actividades.push(r.data.actividad);
+          cerrarModal();
+          RB.loadRows();
+          RB.render();
+          toast('Actividad agregada al calendario con etiqueta Plan.');
+        });
+      };
+    });
+  }
+
+  // ------------------------------------------------------------------
   // Cambio de modulo y edicion de registros
   // ------------------------------------------------------------------
   // Las herramientas de Ventas solo deben verse cuando el modulo activo es
@@ -1934,6 +2454,7 @@
       st.calY = new Date().getFullYear(); st.calM = new Date().getMonth();
       st.metaMonth = st.calM + 1; st.metaYear = st.calY;
       st.pAnio = st.calY; st.pMes = st.calM + 1;
+      st.plan.mes = st.calM + 1; st.plan.anio = st.calY; st.plan.ownerId = me() ? me().id : '';
       try { st.pAbierto = localStorage.getItem('rb.metas.abierto') !== '0'; } catch (e) { st.pAbierto = true; }
       construirDOM();
       api('GET', '/api/me').then(function (res) {
@@ -1970,6 +2491,7 @@
       if (st.vista === 'calendario') renderCalendario(container);
       else if (st.vista === 'resumen') renderResumen(container);
       else if (st.vista === 'incentivos') renderIncentivos(container);
+      else if (st.vista === 'planMes') renderPlan(container);
     }
   };
 })();

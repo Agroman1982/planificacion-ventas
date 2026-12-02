@@ -154,6 +154,115 @@ function productoPorNombre(nombre) {
   return catalogoProductos.find(p => normalizarCliente(p.nombre) === n) || null;
 }
 
+// ---------------- Plan del mes ----------------
+// Un plan por representante y mes. Las actividades se guardan tambien como
+// filas reales de Ventas (con origenPlan) para que aparezcan en el calendario.
+const PLAN_MES_FILE = path.join(DATA_DIR, 'data', 'plan-mes.json');
+const PLAN_CONFIG_FILE = path.join(DATA_DIR, 'data', 'plan-config.json');
+const ACTIVIDADES_KEY_DEFAULT = [
+  'Lanzamiento', 'Ensayo demostrativo', 'Día de campo', 'Charla técnica',
+  'Visita Gerente Técnico', 'Campaña de incentivos', 'Otros'
+];
+let planesMes = [];
+let planConfig = null;
+
+function uidPlan(prefix) { return prefix + '_' + crypto.randomBytes(8).toString('hex'); }
+function numPlan(v) { const n = Number(v); return isFinite(n) && n > 0 ? n : 0; }
+
+function loadPlanData() {
+  planesMes = [];
+  if (fs.existsSync(PLAN_MES_FILE)) {
+    try { const raw = JSON.parse(fs.readFileSync(PLAN_MES_FILE, 'utf8')); if (Array.isArray(raw)) planesMes = raw; } catch (e) { /* corrupto */ }
+  }
+  planConfig = null;
+  if (fs.existsSync(PLAN_CONFIG_FILE)) {
+    try { planConfig = JSON.parse(fs.readFileSync(PLAN_CONFIG_FILE, 'utf8')); } catch (e) { /* corrupto */ }
+  }
+  if (!planConfig || typeof planConfig !== 'object') planConfig = {};
+  if (!Array.isArray(planConfig.actividadesKey) || !planConfig.actividadesKey.length) {
+    planConfig.actividadesKey = ACTIVIDADES_KEY_DEFAULT.slice();
+  }
+  if (!Array.isArray(planConfig.clientesDestacados)) planConfig.clientesDestacados = [];
+}
+function savePlanesMes() { return writeJsonSafe(PLAN_MES_FILE, planesMes); }
+function savePlanConfig() { return writeJsonSafe(PLAN_CONFIG_FILE, planConfig); }
+// La configuracion se expone con el permiso calculado en cada endpoint.
+function configPlanValores() {
+  return { actividadesKey: planConfig.actividadesKey.slice(), clientesDestacados: planConfig.clientesDestacados.slice() };
+}
+
+function metaPara(ownerId, mes, anio) {
+  const g = globalDb.goals.find(x => x.userId === ownerId && x.month === mes && x.year === anio);
+  return g ? numPlan(g.amount) : 0;
+}
+function planVisible(me, plan) {
+  const ids = idsVisiblesPara(me);
+  return ids === null || ids.indexOf(plan.ownerId) >= 0;
+}
+function puedeEditarPlanPara(me, ownerId) {
+  if (!me || me.role === 'coordinador') return false;
+  if (ownerId === me.id) return true;
+  if (!esJefeIncentivos(me)) return false;
+  const ids = idsVisiblesPara(me);
+  return ids === null || ids.indexOf(ownerId) >= 0;
+}
+function planPara(ownerId, mes, anio) {
+  return planesMes.find(p => p.ownerId === ownerId && p.mes === mes && p.anio === anio) || null;
+}
+function normalizarPlan(body, ownerId, mes, anio, anterior) {
+  // El representante elige CUÁNTOS Key Products necesita. El orden define la
+  // etiqueta (A, B, C, D...), así que no hay un número fijo de productos.
+  const vistosKeys = new Set();
+  const keyProductos = (Array.isArray(body.keyProductos) ? body.keyProductos : [])
+    .map(kp => {
+      const producto = productoPorId(texto(kp && kp.productoId, 60)) || productoPorNombre(texto(kp && kp.nombre, 120));
+      if (!producto || !producto.esDiferenciado || vistosKeys.has(producto.id)) return null;
+      vistosKeys.add(producto.id);
+      return { productoId: producto.id, nombre: producto.nombre };
+    })
+    .filter(Boolean)
+    .slice(0, 12)
+    .map((kp, i) => Object.assign(kp, { etiqueta: String.fromCharCode(65 + i) }));
+  const clientes = (Array.isArray(body.clientes) ? body.clientes : []).map(c => {
+    const objetivo = numPlan(c && c.objetivo);
+    const key = [];
+    let sumaKey = 0;
+    keyProductos.forEach(kp => {
+      const entrada = (Array.isArray(c && c.key) ? c.key : []).find(k => k && k.productoId === kp.productoId)
+        || (c && c.key && c.key[kp.etiqueta]) || {};
+      const monto = numPlan(entrada.monto);
+      key.push({ productoId: kp.productoId, nombre: kp.nombre, etiqueta: kp.etiqueta, monto });
+      sumaKey += monto;
+    });
+    return {
+      id: texto(c && c.id, 60) || uidPlan('cli'),
+      cliente: texto(c && c.cliente, 200),
+      objetivo,
+      key,
+      generico: Math.max(0, objetivo - sumaKey),
+      excedido: sumaKey > objetivo
+    };
+  }).filter(c => c.cliente).slice(0, 300);
+  const ad = body.ventasAdicionales || {};
+  return {
+    id: anterior ? anterior.id : uidPlan('pm'),
+    ownerId, mes, anio,
+    metaTotal: metaPara(ownerId, mes, anio),
+    keyProductos,
+    clientes,
+    ventasAdicionales: { monto: numPlan(ad.monto), nota: texto(ad.nota, 500) },
+    actividades: anterior && Array.isArray(anterior.actividades) ? anterior.actividades : [],
+    createdAt: anterior ? anterior.createdAt : Date.now(),
+    updatedAt: Date.now()
+  };
+}
+function resumenPlan(plan) {
+  const clientes = (plan.clientes || []).reduce((s, c) => s + numPlan(c.objetivo), 0);
+  const adicionales = numPlan(plan.ventasAdicionales && plan.ventasAdicionales.monto);
+  return { clientes, adicionales, total: clientes + adicionales, meta: numPlan(plan.metaTotal),
+    diferencia: clientes + adicionales - numPlan(plan.metaTotal) };
+}
+
 // El jefe de incentivos es supervisor o admin. El coordinador NO configura,
 // NO aprueba y NO paga: solo consulta y exporta para hacer la liquidación.
 function esJefeIncentivos(me) { return !!me && (me.role === 'admin' || me.role === 'supervisor'); }
@@ -381,6 +490,8 @@ function buildSnapshot() {
     campanas: campanas,
     incentivos: incentivos,
     catalogoProductos: catalogoProductos,
+    planesMes: planesMes,
+    planConfig: planConfig,
     modulos: modules,
     clientesBase: loadClientesBase()
   };
@@ -430,6 +541,16 @@ function restoreSnapshot(snapshot) {
   catalogoProductos = Array.isArray(snapshot.catalogoProductos) ? snapshot.catalogoProductos : [];
   saveProductos();
 
+  // 4d) Plan del mes y su configuración
+  planesMes = Array.isArray(snapshot.planesMes) ? snapshot.planesMes : [];
+  planConfig = snapshot.planConfig && typeof snapshot.planConfig === 'object' ? snapshot.planConfig : {};
+  if (!Array.isArray(planConfig.actividadesKey) || !planConfig.actividadesKey.length) {
+    planConfig.actividadesKey = ACTIVIDADES_KEY_DEFAULT.slice();
+  }
+  if (!Array.isArray(planConfig.clientesDestacados)) planConfig.clientesDestacados = [];
+  savePlanesMes();
+  savePlanConfig();
+
   // 5) Registros de cada modulo
   const modulos = snapshot.modulos || {};
   Object.keys(modulos).forEach(id => {
@@ -446,6 +567,7 @@ function restoreSnapshot(snapshot) {
     campanas: campanas.length,
     incentivos: incentivos.length,
     productos: catalogoProductos.length,
+    planesMes: planesMes.length,
     modulos: Object.keys(modulos).map(id => ({
       id: id,
       registros: (modulos[id].rows && modulos[id].rows.rows) ? modulos[id].rows.rows.length : 0
@@ -1085,6 +1207,9 @@ const server = http.createServer(async (req, res) => {
         if (estado) rows = rows.filter(r => r.estado === estado);
         const dia = url.searchParams.get('dia');
         if (dia) rows = rows.filter(r => r.dia === dia);
+        const origen = url.searchParams.get('origen');
+        if (origen === 'plan') rows = rows.filter(r => !!r.origenPlan);
+        else if (origen === 'manual') rows = rows.filter(r => !r.origenPlan);
       } else {
         // Filtros I+D
         const estadoGral = url.searchParams.get('estado');
@@ -1554,6 +1679,161 @@ const server = http.createServer(async (req, res) => {
 
     // ---- Fin metas ----
 
+    // ================= Plan del mes =================
+    if (pathname === '/api/plan-config' && method === 'GET') {
+      return sendJSON(res, 200, Object.assign(configPlanValores(), { puedeEditar: esJefeIncentivos(me) }));
+    }
+    if (pathname === '/api/plan-config' && method === 'PUT') {
+      if (!esJefeIncentivos(me)) return sendJSON(res, 403, { error: 'Solo el supervisor puede editar los parámetros' });
+      const body = await readBody(req);
+      const acts = (Array.isArray(body.actividadesKey) ? body.actividadesKey : [])
+        .map(a => texto(a, 120)).filter(Boolean);
+      if (acts.length < 1 || acts.length > 60) return sendJSON(res, 400, { error: 'Debe haber entre 1 y 60 actividades KEY' });
+      const destacados = (Array.isArray(body.clientesDestacados) ? body.clientesDestacados : [])
+        .map(c => texto(c, 200)).filter(Boolean).slice(0, 500);
+      planConfig.actividadesKey = acts.filter((a, i) => acts.indexOf(a) === i);
+      planConfig.clientesDestacados = destacados.filter((c, i) => destacados.indexOf(c) === i);
+      planConfig.updatedAt = Date.now();
+      planConfig.updatedBy = me.id;
+      savePlanConfig();
+      return sendJSON(res, 200, Object.assign(configPlanValores(), { puedeEditar: true }));
+    }
+
+    if (pathname === '/api/plan-mes' && method === 'GET') {
+      const mes = parseInt(url.searchParams.get('mes')) || (new Date().getMonth() + 1);
+      const anio = parseInt(url.searchParams.get('anio')) || new Date().getFullYear();
+      let planes = planesMes.filter(p => p.mes === mes && p.anio === anio).filter(p => planVisible(me, p));
+      const ownerFilter = url.searchParams.get('ownerId');
+      if (ownerFilter) {
+        const ids = idsVisiblesPara(me);
+        if (me.role !== 'admin' && (ids === null ? ownerFilter !== me.id : ids.indexOf(ownerFilter) < 0)) {
+          return sendJSON(res, 403, { error: 'No tienes permiso sobre ese representante' });
+        }
+        planes = planes.filter(p => p.ownerId === ownerFilter);
+      }
+      planes = planes.map(p => {
+        const u = globalDb.users.find(x => x.id === p.ownerId);
+        return Object.assign({}, p, { ownerName: u ? u.name : '—', resumen: resumenPlan(p) });
+      });
+      return sendJSON(res, 200, {
+        planes, mes, anio,
+        puedeEditar: me.role !== 'coordinador',
+        config: configPlanValores()
+      });
+    }
+
+    if (pathname === '/api/plan-mes' && method === 'POST') {
+      const body = await readBody(req);
+      const mes = parseInt(body.mes) || (new Date().getMonth() + 1);
+      const anio = parseInt(body.anio) || new Date().getFullYear();
+      if (mes < 1 || mes > 12) return sendJSON(res, 400, { error: 'Mes inválido' });
+      const ownerId = (body.ownerId && body.ownerId !== me.id) ? body.ownerId : me.id;
+      const target = globalDb.users.find(u => u.id === ownerId);
+      if (!target) return sendJSON(res, 400, { error: 'Representante no encontrado' });
+      if (!puedeEditarPlanPara(me, ownerId)) return sendJSON(res, 403, { error: 'No tienes permiso para editar este plan' });
+      const anterior = planPara(ownerId, mes, anio);
+      const plan = normalizarPlan(body, ownerId, mes, anio, anterior);
+      if (plan.clientes.some(c => c.excedido)) {
+        return sendJSON(res, 400, { error: 'La suma de productos Key no puede superar el objetivo del cliente' });
+      }
+      if (anterior) planesMes[planesMes.indexOf(anterior)] = plan;
+      else planesMes.push(plan);
+      savePlanesMes();
+      return sendJSON(res, 200, { plan, resumen: resumenPlan(plan) });
+    }
+
+    // Actividades del plan: se crean como filas reales de Ventas con etiqueta.
+    const planActividadMatch = pathname.match(/^\/api\/plan-mes\/([^/]+)\/actividades$/);
+    if (planActividadMatch && method === 'POST') {
+      const plan = planesMes.find(p => p.id === planActividadMatch[1]);
+      if (!plan) return sendJSON(res, 404, { error: 'Plan no encontrado' });
+      if (!puedeEditarPlanPara(me, plan.ownerId)) return sendJSON(res, 403, { error: 'No tienes permiso sobre este plan' });
+      const body = await readBody(req);
+      const categoria = body.categoria === 'key' ? 'key' : 'sellout';
+      const fecha = texto(body.fecha, 10);
+      const prefijo = plan.anio + '-' + String(plan.mes).padStart(2, '0') + '-';
+      if (!fechaValida(fecha) || fecha.slice(0, 8) !== prefijo) {
+        return sendJSON(res, 400, { error: 'La fecha debe estar dentro del mes del plan' });
+      }
+      const cliente = texto(body.cliente, 200);
+      if (!cliente) return sendJSON(res, 400, { error: 'Falta el cliente' });
+      const tipo = texto(body.tipo, 120);
+      const schema = loadModuleSchema('ventas');
+      const campo = schema && schema.schema && schema.schema.fields.find(f => f.name === 'tipoActividad');
+      const permitidos = campo && Array.isArray(campo.options) ? campo.options : ESTADOS;
+      if (permitidos.indexOf(tipo) < 0) {
+        return sendJSON(res, 400, { error: categoria === 'key'
+          ? 'Ese tipo de actividad KEY no está configurado' : 'Ese tipo de actividad no existe' });
+      }
+      const producto = productoPorId(texto(body.productoId, 60));
+      if (!producto) return sendJSON(res, 400, { error: 'Elige un producto del catálogo' });
+      if (categoria === 'sellout' && producto.esDiferenciado) {
+        return sendJSON(res, 400, { error: 'Sell-out genéricos solo admite productos genéricos' });
+      }
+      if (categoria === 'key') {
+        const keys = (Array.isArray(plan.keyProductos) ? plan.keyProductos : []).map(k => k && k.productoId);
+        if (keys.indexOf(producto.id) < 0) {
+          return sendJSON(res, 400, { error: 'El producto KEY debe ser uno de los elegidos para este mes' });
+        }
+      }
+      const descripcion = texto(body.descripcion, 500) || tipo;
+      const rowBody = {
+        dia: fecha, ubicacion: 'Plan del mes', cliente, tipoActividad: tipo,
+        producto: producto.nombre, trabajo: descripcion, estado: 'En curso',
+        ventaConcretar: numPlan(body.monto), ownerId: plan.ownerId,
+        origenPlan: plan.id, planCategoria: categoria, planTipo: tipo
+      };
+      const clean = cleanRowInput(rowBody, schema, plan.ownerId, false);
+      const row = Object.assign({ id: uid('r'), createdAt: Date.now(), updatedAt: Date.now() }, clean);
+      const moduleData = loadModuleData('ventas');
+      moduleData.rows = moduleData.rows || [];
+      moduleData.rows.push(row);
+      saveModuleData('ventas', moduleData);
+      const actividad = {
+        id: uidPlan('act'), rowId: row.id, categoria, tipo,
+        productoId: producto.id, producto: producto.nombre,
+        fecha, descripcion, monto: numPlan(body.monto), createdAt: Date.now()
+      };
+      plan.actividades = plan.actividades || [];
+      plan.actividades.push(actividad);
+      plan.updatedAt = Date.now();
+      savePlanesMes();
+      return sendJSON(res, 201, { actividad, row });
+    }
+
+    const planActividadDeleteMatch = pathname.match(/^\/api\/plan-mes\/([^/]+)\/actividades\/([^/]+)$/);
+    if (planActividadDeleteMatch && method === 'DELETE') {
+      const plan = planesMes.find(p => p.id === planActividadDeleteMatch[1]);
+      if (!plan) return sendJSON(res, 404, { error: 'Plan no encontrado' });
+      if (!puedeEditarPlanPara(me, plan.ownerId)) return sendJSON(res, 403, { error: 'No tienes permiso sobre este plan' });
+      const actId = planActividadDeleteMatch[2];
+      const act = (plan.actividades || []).find(a => a.id === actId || a.rowId === actId);
+      if (!act) return sendJSON(res, 404, { error: 'Actividad no encontrada' });
+      plan.actividades = plan.actividades.filter(a => a !== act);
+      plan.updatedAt = Date.now();
+      savePlanesMes();
+      const moduleData = loadModuleData('ventas');
+      const antes = (moduleData.rows || []).length;
+      moduleData.rows = (moduleData.rows || []).filter(r => !(r.id === act.rowId && r.origenPlan === plan.id));
+      if (moduleData.rows.length !== antes) saveModuleData('ventas', moduleData);
+      return sendJSON(res, 200, { ok: true });
+    }
+
+    const planDeleteMatch = pathname.match(/^\/api\/plan-mes\/([^/]+)$/);
+    if (planDeleteMatch && method === 'DELETE') {
+      const plan = planesMes.find(p => p.id === planDeleteMatch[1]);
+      if (!plan) return sendJSON(res, 404, { error: 'Plan no encontrado' });
+      if (!puedeEditarPlanPara(me, plan.ownerId)) return sendJSON(res, 403, { error: 'No tienes permiso sobre este plan' });
+      planesMes = planesMes.filter(p => p !== plan);
+      savePlanesMes();
+      const moduleData = loadModuleData('ventas');
+      const antes = (moduleData.rows || []).length;
+      moduleData.rows = (moduleData.rows || []).filter(r => r.origenPlan !== plan.id);
+      if (moduleData.rows.length !== antes) saveModuleData('ventas', moduleData);
+      return sendJSON(res, 200, { ok: true });
+    }
+    // ================= Fin Plan del mes =================
+
     // Catálogo maestro de productos. La edición es solo de supervisor/admin;
     // los representantes solo consultan los activos.
     if (pathname === '/api/productos' && method === 'GET') {
@@ -1974,6 +2254,7 @@ try { fs.mkdirSync(BACKUP_DIR, { recursive: true }); } catch (e) { /* ya existe 
 loadGlobalData();
 loadIncentivosData();
 loadCatalogoProductos();
+loadPlanData();
 loadModulesRegistry();
 migrate();
 seed();

@@ -135,6 +135,7 @@
   /* Oportunidad de venta programada: se diferencia de las marcas de estado
      por el fondo ambar y la forma cuadrada, legible sobre cualquier pastilla. */
   .cal-mark.money{background:#FFE08A;border:1px solid #D89A22;border-radius:4px;color:#6B4200;font-size:10px}
+  .cal-mark.plan{background:#DDE7FF;border:1px solid #7C96D1;border-radius:4px;color:#1E3A8A;font-size:9px}
   .cal-oportunidades{color:#0F5D4C}
   .cal-leyenda-reps{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:10px;font-size:12px;color:var(--muted)}
   .cal-leyenda-reps i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:middle}
@@ -240,6 +241,42 @@
   .vt-cat-badge.dif{background:#E7F3EE;color:#0B4E3F}
   .vt-cat-badge.gen{background:#EEF2F6;color:#475569}
   .vt-cat-nota{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.5}
+  /* Plan del mes */
+  .vt-plan{display:flex;flex-direction:column;gap:12px}
+  .vt-plan-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .vt-plan-head h2{margin:0;font-size:19px}
+  .vt-plan-nav{display:flex;gap:8px;align-items:center}
+  .vt-plan-head select{max-width:220px;padding:8px}
+  .vt-plan-tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);padding-bottom:6px}
+  .vt-plan-tabs button{border:0;background:#EEF2F6;color:var(--muted);padding:7px 12px;border-radius:8px;font-weight:700}
+  .vt-plan-tabs button.activo{background:var(--brand);color:#fff}
+  .vt-plan-resumen{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .vt-plan-resumen>div{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column}
+  .vt-plan-resumen .k{font-size:11px;color:var(--muted);text-transform:uppercase;font-weight:700}
+  .vt-plan-resumen .v{font-size:18px;font-weight:800}
+  .vt-plan-resumen .ok .v{color:#0B7A46}
+  .vt-plan-resumen .mal .v{color:var(--bad)}
+  .vt-plan-sec{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px}
+  .vt-plan-sec h3{margin:0 0 8px;font-size:15px}
+  .vt-plan-keys{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+  .vt-plan-key{display:inline-flex;align-items:center;gap:6px;background:#E7F3EE;color:#0B4E3F;border-radius:999px;padding:4px 9px;font-size:12px;font-weight:700}
+  .vt-plan-x{border:0;background:transparent;color:inherit;cursor:pointer;font-weight:800;padding:0 2px}
+  .vt-plan-add{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .vt-plan-add input,.vt-plan-add select{padding:7px 8px;width:auto;min-width:180px}
+  .vt-plan-dest{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
+  .vt-plan-cliente{border:1px solid var(--line);border-radius:10px;margin-top:8px;overflow:hidden}
+  .vt-plan-clihead{display:flex;gap:10px;align-items:center;padding:10px 12px;cursor:pointer;background:#F8FBF9}
+  .vt-plan-clihead strong{flex:0 0 auto}
+  .vt-plan-clihead .muted{flex:1;text-align:right}
+  .vt-plan-flecha{color:var(--brand)}
+  .vt-plan-curtain,.vt-plan-curbody{padding:12px;max-height:1600px;overflow:hidden;transition:max-height .25s ease}
+  .vt-plan-generic{margin:10px 0;padding:8px 10px;background:#F1F7F4;border-radius:8px;font-size:13px}
+  .vt-plan-curtains{display:flex;flex-direction:column;gap:8px}
+  .vt-plan-curtain2{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .vt-plan-curhead{width:100%;text-align:left;border:0;background:#EEF2F6;color:var(--ink);padding:8px 10px;cursor:pointer;font-weight:700}
+  .vt-plan-act{display:grid;grid-template-columns:90px 1fr 1fr auto;gap:8px;align-items:center;border-bottom:1px dashed var(--line);padding:5px 0;font-size:12px}
+  .vt-plan-fecha{font-weight:800;color:var(--brand)}
+  @media(max-width:800px){.vt-plan-resumen{grid-template-columns:repeat(2,1fr)}.vt-plan-act{grid-template-columns:1fr auto}}
 </style>
 </head>
 <body>

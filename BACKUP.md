@@ -52,7 +52,8 @@ node tools/backup.js descargar "C:/mis-backups/rainbow"
 | `todos` | Las tareas del to-do del supervisor |
 | `campanas` / `incentivos` | Campañas y ventas de incentivo |
 | `catalogoProductos` | Los 84 productos (31 diferenciados) con altas, bajas y recategorizaciones |
-| `modulos` | Los registros de **ventas**, **marketing** e **I+D** |
+| `planesMes` / `planConfig` | Planes del mes, actividades KEY, clientes destacados y metas por cliente |
+| `modulos` | Los registros de **ventas** (incluidas las actividades del plan), **marketing** e **I+D** |
 
 **No incluye las sesiones**: caducan solas en 7 días y no aportan nada a una
 restauración (tras restaurar hay que volver a iniciar sesión).

@@ -117,6 +117,36 @@
         "hiddenInForm": true,
         "width": 180,
         "order": 13
+      },
+      {
+        "name": "origenPlan",
+        "label": "Origen del plan",
+        "type": "text",
+        "required": false,
+        "default": "",
+        "hiddenInForm": true,
+        "width": 0,
+        "order": 14
+      },
+      {
+        "name": "planCategoria",
+        "label": "Categoría del plan",
+        "type": "text",
+        "required": false,
+        "default": "",
+        "hiddenInForm": true,
+        "width": 0,
+        "order": 15
+      },
+      {
+        "name": "planTipo",
+        "label": "Tipo de actividad del plan",
+        "type": "text",
+        "required": false,
+        "default": "",
+        "hiddenInForm": true,
+        "width": 0,
+        "order": 16
       }
     ],
     "states": {
