@@ -114,6 +114,8 @@ el catálogo de **Key Products** vive ahora dentro del **Gestor de parámetros**
 - Los tipos de **Sell-out** salen del mismo desplegable de *Tipo de Actividad*
   (16 opciones) y el producto se elige solo entre los genéricos activos.
   Los tipos **KEY** salen de la lista configurable del gestor.
+- Si agregas Key Products al borrador, al guardar una actividad el plan se
+  persiste automáticamente: no hace falta pulsar antes «Guardar plan».
 - Cada actividad se crea como una actividad real de Ventas con la etiqueta
   **P · Plan del mes** en el calendario. Cuenta en metas y exportes; el filtro
   **Origen** permite ver solo las del plan o solo las manuales. Borrar la

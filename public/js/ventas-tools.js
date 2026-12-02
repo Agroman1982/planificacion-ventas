@@ -1995,7 +1995,7 @@
     var meta = Number(d.metaTotal) || 0;
     return { clientes: clientes, adicionales: ad, total: clientes + ad, meta: meta, diferencia: clientes + ad - meta };
   }
-  function guardarPlan(cb) {
+  function guardarPlan(cb, silencioso) {
     var d = st.plan.draft;
     if (!d) return;
     if (!puedeEditarOwner()) { toast('No tienes permiso para editar este plan.'); return; }
@@ -2018,7 +2018,7 @@
       if (idx >= 0) st.plan.planes[idx] = p; else st.plan.planes.push(p);
       st.plan.draft = JSON.parse(JSON.stringify(p));
       st.plan.draft.actividades = (p.actividades || []).slice();
-      toast('Plan guardado.');
+      if (!silencioso) toast('Plan guardado.');
       if (cb) cb(true);
       return true;
     });
@@ -2398,19 +2398,30 @@
       '<button id="vtActGuardar">Guardar actividad</button>';
     abrirModal('Nueva actividad del plan', html, function () {
       $('vtActGuardar').onclick = function () {
-        var body = {
-          cliente: cliente, categoria: categoria, fecha: val('vtActFecha'),
-          tipo: val('vtActTipo'), productoId: val('vtActProd'),
-          monto: Number(val('vtActMonto')) || 0, descripcion: val('vtActDesc')
+        var boton = $('vtActGuardar');
+        var grabar = function () {
+          var actual = st.plan.draft;
+          var body = {
+            cliente: cliente, categoria: categoria, fecha: val('vtActFecha'),
+            tipo: val('vtActTipo'), productoId: val('vtActProd'),
+            monto: Number(val('vtActMonto')) || 0, descripcion: val('vtActDesc')
+          };
+          api('POST', '/api/plan-mes/' + encodeURIComponent(actual.id) + '/actividades', body).then(function (r) {
+            boton.disabled = false;
+            if (!r.ok) { error('vtActErr', (r.data && r.data.error) || 'No se pudo guardar'); return; }
+            actual.actividades.push(r.data.actividad);
+            cerrarModal();
+            RB.loadRows();
+            RB.render();
+            toast('Actividad agregada al calendario con etiqueta Plan.');
+          });
         };
-        api('POST', '/api/plan-mes/' + encodeURIComponent(d.id) + '/actividades', body).then(function (r) {
-          if (!r.ok) { error('vtActErr', (r.data && r.data.error) || 'No se pudo guardar'); return; }
-          d.actividades.push(r.data.actividad);
-          cerrarModal();
-          RB.loadRows();
-          RB.render();
-          toast('Actividad agregada al calendario con etiqueta Plan.');
-        });
+        boton.disabled = true;
+        // Si el rep agregó Key Products pero aún no pulsó "Guardar plan",
+        // se persisten primero para que la validación del servidor los vea.
+        if (puedeEditarOwner()) {
+          guardarPlan(function (ok) { if (ok) grabar(); else boton.disabled = false; }, true);
+        } else grabar();
       };
     });
   }

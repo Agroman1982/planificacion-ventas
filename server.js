@@ -1760,7 +1760,12 @@ const server = http.createServer(async (req, res) => {
       const tipo = texto(body.tipo, 120);
       const schema = loadModuleSchema('ventas');
       const campo = schema && schema.schema && schema.schema.fields.find(f => f.name === 'tipoActividad');
-      const permitidos = campo && Array.isArray(campo.options) ? campo.options : ESTADOS;
+      // Los tipos KEY se configuran en el Gestor, no en el catálogo general de
+      // Tipo de Actividad; los Sell-out sí salen de ese catálogo.
+      const permitidos = categoria === 'key'
+        ? (Array.isArray(planConfig.actividadesKey) && planConfig.actividadesKey.length
+          ? planConfig.actividadesKey : ACTIVIDADES_KEY_DEFAULT)
+        : (campo && Array.isArray(campo.options) ? campo.options : ESTADOS);
       if (permitidos.indexOf(tipo) < 0) {
         return sendJSON(res, 400, { error: categoria === 'key'
           ? 'Ese tipo de actividad KEY no está configurado' : 'Ese tipo de actividad no existe' });
@@ -1784,6 +1789,9 @@ const server = http.createServer(async (req, res) => {
         origenPlan: plan.id, planCategoria: categoria, planTipo: tipo
       };
       const clean = cleanRowInput(rowBody, schema, plan.ownerId, false);
+      // cleanRowInput solo conoce el catálogo general; preserva el tipo KEY
+      // configurado aunque no figure en las opciones del formulario normal.
+      if (categoria === 'key') clean.tipoActividad = tipo;
       const row = Object.assign({ id: uid('r'), createdAt: Date.now(), updatedAt: Date.now() }, clean);
       const moduleData = loadModuleData('ventas');
       moduleData.rows = moduleData.rows || [];
