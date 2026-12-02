@@ -111,33 +111,15 @@ function saveCampanas() { return writeJsonSafe(CAMPAÑAS_FILE, campanas); }
 function saveIncentivos() { return writeJsonSafe(INCENTIVOS_FILE, incentivos); }
 function uidInc(prefix) { return prefix + '_' + crypto.randomBytes(8).toString('hex'); }
 
-// ---------------- Plan de mes: catálogo, configuración y planes ----------------
-// El plan NO crea un calendario paralelo: sus actividades son filas normales de
-// Ventas (con planId / targetId / planFase) y sus bonos son filas de incentivos
-// (tipo "bonoActivacion"). Así calendario, metas, Excel y permisos siguen igual.
+// ---------------- Catálogo maestro de productos ----------------
+// Fuente controlada de productos diferenciados / genéricos. La edición es
+// solo de supervisor/admin; los representantes consultan los activos.
 const PRODUCTOS_FILE = path.join(DATA_DIR, 'data', 'catalogo-productos.json');
-const PLANES_FILE = path.join(DATA_DIR, 'data', 'planes.json');
-const PLAN_CONFIG_FILE = path.join(DATA_DIR, 'data', 'plan-config.json');
 const CATALOGO_BASE_FILE = path.join(__dirname, 'catalogo-productos-base.json');
-const FASES_PLAN = ['demanda', 'seguimiento', 'activacion', 'cierre', 'recuperacion', 'oportunidad'];
-const MECANICAS_PLAN = ['Promoción', 'Oferta', 'Bonificación', 'Descuento', 'Envío gratis'];
-const CONFIG_PLAN_DEFAULT = {
-  cierreDesdeDia: 17, cierreHastaDia: 23, cuotaDiferenciadaPct: 30,
-  contactosMinimos: 2,
-  //ubicación de los botones: cambiar "order" mueve el botón sin tocar datos.
-  botones: [
-    { id: 'planMes', label: 'Plan de mes', order: 25, roles: ['coordinador', 'retail', 'kam', 'promotor', 'supervisor', 'admin'], open: 'plan' },
-    { id: 'productos', label: 'Productos', order: 45, roles: ['supervisor', 'admin'], open: 'productos' }
-  ]
-};
 let catalogoProductos = [];
-let planesMes = [];
-let configPlan = Object.assign({}, CONFIG_PLAN_DEFAULT);
 
-function loadPlanData() {
+function loadCatalogoProductos() {
   catalogoProductos = [];
-  planesMes = [];
-  configPlan = JSON.parse(JSON.stringify(CONFIG_PLAN_DEFAULT));
   if (fs.existsSync(PRODUCTOS_FILE)) {
     try {
       const raw = JSON.parse(fs.readFileSync(PRODUCTOS_FILE, 'utf8'));
@@ -158,220 +140,18 @@ function loadPlanData() {
       saveProductos();
     } catch (e) { console.error('No se pudo cargar el catálogo base:', e.message); }
   }
-  if (fs.existsSync(PLANES_FILE)) {
-    try {
-      const raw = JSON.parse(fs.readFileSync(PLANES_FILE, 'utf8'));
-      if (Array.isArray(raw)) planesMes = raw;
-    } catch (e) { /* corrupto */ }
-  }
-  if (fs.existsSync(PLAN_CONFIG_FILE)) {
-    try {
-      const raw = JSON.parse(fs.readFileSync(PLAN_CONFIG_FILE, 'utf8'));
-      if (raw && typeof raw === 'object') {
-        configPlan = Object.assign({}, CONFIG_PLAN_DEFAULT, raw);
-        if (!Array.isArray(configPlan.botones) || !configPlan.botones.length) {
-          configPlan.botones = JSON.parse(JSON.stringify(CONFIG_PLAN_DEFAULT.botones));
-        }
-      }
-    } catch (e) { /* corrupto */ }
-  }
 }
 function saveProductos() { return writeJsonSafe(PRODUCTOS_FILE, catalogoProductos); }
-function savePlanes() { return writeJsonSafe(PLANES_FILE, planesMes); }
-function saveConfigPlan() { return writeJsonSafe(PLAN_CONFIG_FILE, configPlan); }
-function uidPlan(prefix) { return prefix + '_' + crypto.randomBytes(8).toString('hex'); }
-function configPlanPublica() {
-  return {
-    cierreDesdeDia: configPlan.cierreDesdeDia, cierreHastaDia: configPlan.cierreHastaDia,
-    cuotaDiferenciadaPct: configPlan.cuotaDiferenciadaPct,
-    contactosMinimos: configPlan.contactosMinimos,
-    botones: configPlan.botones,
-    fases: FASES_PLAN, mecanicas: MECANICAS_PLAN,
-    updatedAt: configPlan.updatedAt || 0, updatedBy: configPlan.updatedBy || ''
-  };
-}
 function esEditorCatalogo(me) { return esJefeIncentivos(me); }
 function productoPorId(id) { return catalogoProductos.find(p => p.id === id) || null; }
 function productoPorNombre(nombre) {
   const n = normalizarCliente(nombre);
   return catalogoProductos.find(p => normalizarCliente(p.nombre) === n) || null;
 }
-function planVisible(me, plan) {
-  if (!me || !plan) return false;
-  if (me.role === 'admin' || me.role === 'coordinador') return true;
-  if (me.role === 'supervisor') {
-    const ids = idsVisiblesPara(me);
-    return ids === null || ids.indexOf(plan.userId) >= 0;
-  }
-  return plan.userId === me.id;
-}
-function planEdit(me, plan) {
-  return !!me && (plan.userId === me.id || esEditorCatalogo(me));
-}
-function fechaDelMes(year, month, dia) {
-  const maxDia = new Date(year, month, 0).getDate();
-  const d = Math.min(Math.max(1, Number(dia) || 1), maxDia);
-  return year + '-' + String(month).padStart(2, '0') + '-' + String(d).padStart(2, '0');
-}
-// Reparte n días ANTES de la ventana de cierre, priorizando días hábiles.
-function diasAntesCierre(year, month, n, desdeDia) {
-  const limite = Math.max(1, (Number(desdeDia) || 17) - 1);
-  const habiles = [], todos = [];
-  for (let d = 1; d <= limite; d++) {
-    todos.push(d);
-    const dow = new Date(year, month - 1, d).getDay();
-    if (dow !== 0 && dow !== 6) habiles.push(d);
-  }
-  const base = habiles.length >= n ? habiles : todos;
-  if (!base.length) return [1];
-  const out = [];
-  for (let i = 0; i < n; i++) {
-    const idx = n === 1 ? 0 : Math.round(i * (base.length - 1) / (n - 1));
-    out.push(base[idx]);
-  }
-  return out;
-}
-// Normaliza los objetivos que llegan del navegador. El producto se resuelve
-// SIEMPRE contra el catálogo: nadie puede inventar un "diferenciado" a mano.
-function normalizarTargetsPlan(arr) {
-  return (Array.isArray(arr) ? arr : []).slice(0, 60).map((t) => {
-    if (!t || typeof t !== 'object') return null;
-    const cliente = texto(t.cliente, 200);
-    if (!cliente) return null;
-    const prod = productoPorId(texto(t.productoId, 60)) || productoPorNombre(t.productoNombre);
-    const montoObjetivo = numero(t.montoObjetivo);
-    const contactos = Math.min(10, Math.max(1, parseInt(t.contactos, 10) || 1));
-    return {
-      id: texto(t.id, 60) || uidPlan('t'),
-      cliente,
-      productoId: prod ? prod.id : '',
-      productoNombre: prod ? prod.nombre : texto(t.productoNombre, 120),
-      esDiferenciado: prod ? !!prod.esDiferenciado : !!t.esDiferenciado,
-      montoObjetivo, contactos,
-      mecanica: MECANICAS_PLAN.indexOf(t.mecanica) >= 0 ? t.mecanica : 'Promoción',
-      bonificacionCliente: texto(t.bonificacionCliente, 500),
-      bonificacionVendedor: numero(t.bonificacionVendedor),
-      bonoCampanaId: texto(t.bonoCampanaId, 60)
-    };
-  }).filter(Boolean);
-}
-function nuevaFilaPlan(plan, target, fase, fecha, tipo, trabajo, monto, extra) {
-  const now = Date.now() + Math.floor(Math.random() * 1000);
-  const e = extra || {};
-  return {
-    id: uid('r'), ownerId: plan.userId, createdBy: plan.creadoPor || plan.userId,
-    dia: fecha, semana: etiquetaSemanaDesdeFecha(fecha),
-    ubicacion: 'Visita a cliente', cliente: target.cliente,
-    tipoActividad: tipo, producto: target.productoNombre || '',
-    trabajo: texto(trabajo, 500), estado: 'En curso',
-    observaciones: texto(e.observaciones, 500), resultado: '',
-    ventaConcretar: Math.max(0, Math.round(monto * 100) / 100),
-    ventaRealizada: 0, ventaLograda: 'Pendiente',
-    planId: plan.id, targetId: target.id, planFase: fase,
-    esDiferenciado: !!target.esDiferenciado, productoId: target.productoId || '',
-    mecanica: e.mecanica || '', bonificacionCliente: e.bonificacionCliente || '',
-    bonificacionVendedor: numero(e.bonificacionVendedor), incentivoId: '',
-    createdAt: now, updatedAt: now
-  };
-}
-// Genera actividades en rows.json y bonos en incentivos.json. Se llama SOLO
-// desde el endpoint explícito: guardar el plan nunca dispara escrituras.
-function generarActividadesPlan(plan, me) {
-  const cfg = configPlan;
-  const desde = Math.min(28, Math.max(1, Number(cfg.cierreDesdeDia) || 17));
-  const hasta = Math.min(31, Math.max(desde, Number(cfg.cierreHastaDia) || 23));
-  const filas = [], bonos = [];
-  (plan.targets || []).forEach((t) => {
-    const esDif = !!t.esDiferenciado;
-    const monto = numero(t.montoObjetivo);
-    const producto = t.productoNombre || '';
-    const nContactos = esDif
-      ? Math.min(10, Math.max(Number(cfg.contactosMinimos) || 2, Number(t.contactos) || 2))
-      : 1;
-    const diasContacto = diasAntesCierre(plan.year, plan.month, nContactos, desde);
-    diasContacto.forEach((dia, i) => {
-      const fase = i === 0 && esDif ? 'demanda' : 'seguimiento';
-      const tipo = esDif
-        ? (i === 0 ? 'Presentación de la línea Rainbow' :
-            (i % 2 === 0 ? 'Evaluación de ensayo' : 'Negociación de venta'))
-        : 'Negociación de venta';
-      const trabajo = esDif
-        ? (i === 0 ? 'Generación de demanda de ' + producto : 'Seguimiento de ' + producto)
-        : 'Pedido base / reposición de ' + producto;
-      filas.push(nuevaFilaPlan(plan, t, fase, fechaDelMes(plan.year, plan.month, dia),
-        tipo, trabajo, 0, { observaciones: 'Generado desde Plan de mes' }));
-    });
-
-    if (esDif) {
-      const act = nuevaFilaPlan(plan, t, 'activacion',
-        fechaDelMes(plan.year, plan.month, desde), 'Promoción en mostrador',
-        'Activación comercial de ' + producto + ' · ' + t.mecanica, 0, {
-          mecanica: t.mecanica, bonificacionCliente: t.bonificacionCliente,
-          bonificacionVendedor: t.bonificacionVendedor,
-          observaciones: t.bonificacionCliente
-        });
-      filas.push(act);
-
-      if (numero(t.bonificacionVendedor) > 0) {
-        const montoBono = numero(t.bonificacionVendedor);
-        const camp = t.bonoCampanaId ? campanas.find(c => c.id === t.bonoCampanaId) : null;
-        const prodCamp = camp ? productoDe(camp, producto) : null;
-        const part = camp ? participanteDe(camp, plan.userId) : null;
-        const owner = globalDb.users.find(u => u.id === plan.userId);
-        const usaCampana = !!(camp && prodCamp && part);
-        const calc = usaCampana
-          ? calcularIncentivo(prodCamp.precioBase, prodCamp.precioBase + montoBono, 1,
-              part.pctVendedor, part.pctPromotor)
-          : { utilidad: montoBono, incentivoVendedor: montoBono, incentivoPromotor: 0,
-              pctVendedor: 100, pctPromotor: 0 };
-        const incentivo = {
-          id: uidInc('i'), tipo: 'bonoActivacion', origen: 'activacion',
-          planId: plan.id, actividadId: act.id, targetId: t.id,
-          ownerId: plan.userId, ownerNombre: owner ? owner.name : (part ? part.vendedorNombre : ''),
-          promotorId: usaCampana && part.promotorId ? part.promotorId : '',
-          promotorNombre: usaCampana && part.promotorNombre ? part.promotorNombre : '',
-          cliente: t.cliente, producto, fecha: act.dia, mes: plan.month, anio: plan.year,
-          campanaId: usaCampana ? camp.id : '', campanaNombre: usaCampana ? camp.nombre : 'Bono de activación',
-          cantidad: 1, unidad: prodCamp ? prodCamp.unidad : '',
-          precioBase: usaCampana ? prodCamp.precioBase : 0,
-          precioFacturado: usaCampana ? prodCamp.precioBase + montoBono : montoBono,
-          utilidad: calc.utilidad, incentivoVendedor: calc.incentivoVendedor,
-          incentivoPromotor: calc.incentivoPromotor,
-          pctVendedor: calc.pctVendedor, pctPromotor: calc.pctPromotor,
-          mecanica: t.mecanica, bonificacionCliente: t.bonificacionCliente,
-          estado: 'Pendiente', pagado: false, fechaPago: '',
-          observaciones: 'Bono de activación · ' + t.mecanica + (usaCampana ? ' · ' + camp.nombre : ''),
-          createdBy: me.id, createdAt: Date.now(), updatedAt: Date.now()
-        };
-        act.incentivoId = incentivo.id;
-        bonos.push(incentivo);
-      }
-    }
-
-    filas.push(nuevaFilaPlan(plan, t, 'cierre',
-      fechaDelMes(plan.year, plan.month, hasta), 'Cierre de venta',
-      'Cierre de ' + producto + ' por ' + moneyTexto(monto), monto, {
-        observaciones: 'Generado desde Plan de mes · cierre ' + desde + '-' + hasta
-      }));
-  });
-  return { filas, bonos };
-}
-function moneyTexto(n) { return 'US$ ' + Math.round(numero(n) * 100) / 100; }
-// Al regenerar se retiran solo lo aún NO realizado y NO liquidado: la historia
-// de lo que ya se concretó nunca se reescribe.
-function limpiarGeneradosPlan(plan) {
-  const md = loadModuleData('ventas');
-  const antes = (md.rows || []).length;
-  md.rows = (md.rows || []).filter(r => !(
-    r.planId === plan.id && r.estado === 'En curso' && !(Number(r.ventaRealizada) > 0)
-  ));
-  saveModuleData('ventas', md);
-  const incAntes = incentivos.length;
-  incentivos = incentivos.filter(i => !(
-    i.planId === plan.id && i.tipo === 'bonoActivacion' && !i.pagado && i.estado !== 'Aprobado'
-  ));
-  if (incentivos.length !== incAntes) saveIncentivos();
-  return antes - md.rows.length;
+function productoPorId(id) { return catalogoProductos.find(p => p.id === id) || null; }
+function productoPorNombre(nombre) {
+  const n = normalizarCliente(nombre);
+  return catalogoProductos.find(p => normalizarCliente(p.nombre) === n) || null;
 }
 
 // El jefe de incentivos es supervisor o admin. El coordinador NO configura,
@@ -601,8 +381,6 @@ function buildSnapshot() {
     campanas: campanas,
     incentivos: incentivos,
     catalogoProductos: catalogoProductos,
-    planes: planesMes,
-    planConfig: configPlan,
     modulos: modules,
     clientesBase: loadClientesBase()
   };
@@ -648,16 +426,9 @@ function restoreSnapshot(snapshot) {
   saveCampanas();
   saveIncentivos();
 
-  // 4c) Plan de mes (catálogo, planes y configuración editable)
+  // 4c) Catálogo maestro de productos
   catalogoProductos = Array.isArray(snapshot.catalogoProductos) ? snapshot.catalogoProductos : [];
-  planesMes = Array.isArray(snapshot.planes) ? snapshot.planes : [];
-  configPlan = Object.assign({}, CONFIG_PLAN_DEFAULT, snapshot.planConfig || {});
-  if (!Array.isArray(configPlan.botones) || !configPlan.botones.length) {
-    configPlan.botones = JSON.parse(JSON.stringify(CONFIG_PLAN_DEFAULT.botones));
-  }
   saveProductos();
-  savePlanes();
-  saveConfigPlan();
 
   // 5) Registros de cada modulo
   const modulos = snapshot.modulos || {};
@@ -675,7 +446,6 @@ function restoreSnapshot(snapshot) {
     campanas: campanas.length,
     incentivos: incentivos.length,
     productos: catalogoProductos.length,
-    planes: planesMes.length,
     modulos: Object.keys(modulos).map(id => ({
       id: id,
       registros: (modulos[id].rows && modulos[id].rows.rows) ? modulos[id].rows.rows.length : 0
@@ -1745,8 +1515,7 @@ const server = http.createServer(async (req, res) => {
       const result = goals.map(g => {
         const u = globalDb.users.find(x => x.id === g.userId);
         return { id: g.id, userId: g.userId, userName: u ? u.name : '—', month: g.month, year: g.year,
-          amount: g.amount, cuotaDiferenciadaPct: g.cuotaDiferenciadaPct !== undefined
-            ? g.cuotaDiferenciadaPct : configPlan.cuotaDiferenciadaPct, updatedAt: g.updatedAt };
+          amount: g.amount, updatedAt: g.updatedAt };
       });
       return sendJSON(res, 200, { goals: result, month, year });
     }
@@ -1771,18 +1540,11 @@ const server = http.createServer(async (req, res) => {
 
       // Upsert: buscar si ya existe una meta para ese user/mes/año
       let goal = globalDb.goals.find(g => g.userId === userId && g.month === month && g.year === year);
-      const cuota = body.cuotaDiferenciadaPct === undefined || body.cuotaDiferenciadaPct === ''
-        ? configPlan.cuotaDiferenciadaPct : Number(body.cuotaDiferenciadaPct);
-      if (!isFinite(cuota) || cuota < 0 || cuota > 100) {
-        return sendJSON(res, 400, { error: 'La cuota diferenciada debe estar entre 0% y 100%' });
-      }
       if (goal) {
         goal.amount = amount;
-        goal.cuotaDiferenciadaPct = Math.round(cuota * 100) / 100;
         goal.updatedAt = Date.now();
       } else {
         goal = { id: uid('g'), userId, month, year, amount,
-          cuotaDiferenciadaPct: Math.round(cuota * 100) / 100,
           createdAt: Date.now(), updatedAt: Date.now() };
         globalDb.goals.push(goal);
       }
@@ -1792,51 +1554,8 @@ const server = http.createServer(async (req, res) => {
 
     // ---- Fin metas ----
 
-    // ================= Plan de mes =================
-    // Configuración de la ventana de cierre, cuota diferenciada y ubicación de
-    // los botones. Solo supervisor/admin la edita; todos pueden consultarla.
-    if (pathname === '/api/plan-config' && method === 'GET') {
-      return sendJSON(res, 200, {
-        config: configPlanPublica(), puedeEditar: esEditorCatalogo(me)
-      });
-    }
-    if (pathname === '/api/plan-config' && method === 'PUT') {
-      if (!esEditorCatalogo(me)) return sendJSON(res, 403, { error: 'Solo el supervisor puede cambiar la configuración' });
-      const body = await readBody(req);
-      const desde = parseInt(body.cierreDesdeDia, 10), hasta = parseInt(body.cierreHastaDia, 10);
-      const cuota = Number(body.cuotaDiferenciadaPct), contactos = parseInt(body.contactosMinimos, 10);
-      if (!(desde >= 1 && desde <= 31) || !(hasta >= 1 && hasta <= 31) || hasta < desde) {
-        return sendJSON(res, 400, { error: 'La ventana de cierre debe ir de un día 1-31 a un día mayor o igual dentro de 1-31' });
-      }
-      if (!isFinite(cuota) || cuota < 0 || cuota > 100) {
-        return sendJSON(res, 400, { error: 'La cuota diferenciada debe estar entre 0% y 100%' });
-      }
-      if (!(contactos >= 1 && contactos <= 10)) {
-        return sendJSON(res, 400, { error: 'Los contactos mínimos deben estar entre 1 y 10' });
-      }
-      configPlan.cierreDesdeDia = desde;
-      configPlan.cierreHastaDia = hasta;
-      configPlan.cuotaDiferenciadaPct = Math.round(cuota * 100) / 100;
-      configPlan.contactosMinimos = contactos;
-      if (Array.isArray(body.botones)) {
-        const permitidos = ['planMes', 'productos'];
-        const botones = body.botones.filter(b => b && permitidos.indexOf(b.id) >= 0 && isFinite(Number(b.order)))
-          .map(b => ({
-            id: b.id, label: texto(b.label, 40) || b.id,
-            order: Math.max(0, Math.min(999, Number(b.order))),
-            roles: Array.isArray(b.roles) && b.roles.length ? b.roles.filter(r => ROLES.indexOf(r) >= 0) : CONFIG_PLAN_DEFAULT.botones.find(x => x.id === b.id).roles,
-            open: b.open === 'productos' ? 'productos' : 'plan'
-          }));
-        if (botones.length === permitidos.length) configPlan.botones = botones;
-      }
-      configPlan.updatedAt = Date.now();
-      configPlan.updatedBy = me.id;
-      saveConfigPlan();
-      return sendJSON(res, 200, { config: configPlanPublica() });
-    }
-
     // Catálogo maestro de productos. La edición es solo de supervisor/admin;
-    // los representantes solo consultan los activos para elegir en su plan.
+    // los representantes solo consultan los activos.
     if (pathname === '/api/productos' && method === 'GET') {
       const incluirInactivos = esEditorCatalogo(me) && url.searchParams.get('incluirInactivos') === '1';
       const lista = catalogoProductos.filter(p => incluirInactivos || p.activo !== false).slice();
@@ -1879,156 +1598,6 @@ const server = http.createServer(async (req, res) => {
       saveProductos();
       return sendJSON(res, 200, { producto: p });
     }
-
-    // Planes mensuales: GET visualiza, POST guarda borrador, generar crea las
-    // actividades en el calendario y los bonos en Incentivos.
-    if (pathname === '/api/planes' && method === 'GET') {
-      const month = parseInt(url.searchParams.get('month'), 10) || 0;
-      const year = parseInt(url.searchParams.get('year'), 10) || 0;
-      let lista = planesMes.filter(p => planVisible(me, p));
-      if (month) lista = lista.filter(p => p.month === month);
-      if (year) lista = lista.filter(p => p.year === year);
-      lista = lista.slice().sort((a, b) => (b.year - a.year) || (b.month - a.month) ||
-        String(a.userId).localeCompare(String(b.userId)));
-      const detalle = lista.map(p => {
-        const goal = globalDb.goals.find(g => g.userId === p.userId && g.month === p.month && g.year === p.year);
-        const u = globalDb.users.find(x => x.id === p.userId);
-        return Object.assign({}, p, {
-          userName: u ? u.name : '—',
-          metaActual: goal ? goal.amount : 0,
-          puedeEditar: planEdit(me, p)
-        });
-      });
-      return sendJSON(res, 200, {
-        planes: detalle, config: configPlanPublica(),
-        puedeEditarConfig: esEditorCatalogo(me)
-      });
-    }
-    if (pathname === '/api/planes' && method === 'POST') {
-      const body = await readBody(req);
-      const month = parseInt(body.month, 10), year = parseInt(body.year, 10);
-      if (!(month >= 1 && month <= 12) || !(year >= 2020 && year <= 2100)) {
-        return sendJSON(res, 400, { error: 'Mes o año no válido' });
-      }
-      const userId = texto(body.userId, 60) || me.id;
-      const targetUser = globalDb.users.find(u => u.id === userId);
-      if (!targetUser || ROLES_VENDEDOR.indexOf(targetUser.role) < 0) {
-        return sendJSON(res, 400, { error: 'El plan debe pertenecer a un representante' });
-      }
-      if (userId !== me.id && !esEditorCatalogo(me)) {
-        return sendJSON(res, 403, { error: 'Solo puedes editar tu propio plan' });
-      }
-      const ids = idsVisiblesPara(me);
-      if (ids !== null && ids.indexOf(userId) < 0) {
-        return sendJSON(res, 403, { error: 'No tienes permiso sobre ese representante' });
-      }
-      const goal = globalDb.goals.find(g => g.userId === userId && g.month === month && g.year === year);
-      const metaSnapshot = goal ? numero(goal.amount) : numero(body.metaSnapshot);
-      const cuotaPct = goal && goal.cuotaDiferenciadaPct !== undefined
-        ? numero(goal.cuotaDiferenciadaPct) : configPlan.cuotaDiferenciadaPct;
-      let plan = planesMes.find(p => p.userId === userId && p.month === month && p.year === year);
-      if (plan && plan.estado === 'generado' && body.regenerar !== true) {
-        return sendJSON(res, 400, { error: 'Este plan ya tiene actividades generadas. Confirma la regeneración para sobrescribirlo.' });
-      }
-      const targets = normalizarTargetsPlan(body.targets);
-      const datos = {
-        metaSnapshot, cuotaDiferenciadaPct: cuotaPct,
-        cuotaDiferenciadaMonto: Math.round(metaSnapshot * cuotaPct) / 100,
-        cierreDesdeDia: configPlan.cierreDesdeDia, cierreHastaDia: configPlan.cierreHastaDia,
-        targets, estado: 'borrador', updatedAt: Date.now(), updatedBy: me.id
-      };
-      if (plan) {
-        Object.assign(plan, datos);
-      } else {
-        plan = Object.assign({
-          id: uidPlan('plan'), userId, month, year, creadoPor: me.id,
-          createdAt: Date.now(), generadoEn: 0, actividades: 0, bonos: 0
-        }, datos);
-        planesMes.push(plan);
-      }
-      savePlanes();
-      return sendJSON(res, 200, { plan: plan, config: configPlanPublica() });
-    }
-    const planGenMatch = pathname.match(/^\/api\/planes\/([^/]+)\/generar$/);
-    if (planGenMatch && method === 'POST') {
-      const plan = planesMes.find(p => p.id === planGenMatch[1]);
-      if (!plan) return sendJSON(res, 404, { error: 'Plan no encontrado' });
-      if (!planEdit(me, plan) || !planVisible(me, plan)) {
-        return sendJSON(res, 403, { error: 'No tienes permiso sobre este plan' });
-      }
-      const cuerpoGen = await readBody(req);
-      if (plan.estado === 'generado' && cuerpoGen.regenerar !== true) {
-        return sendJSON(res, 400, { error: 'Este plan ya fue generado. Envía regenerar: true para volver a generarlo.' });
-      }
-      if (!(plan.targets || []).length) {
-        return sendJSON(res, 400, { error: 'Agrega al menos un cliente objetivo antes de generar' });
-      }
-      const removidas = limpiarGeneradosPlan(plan);
-      const gen = generarActividadesPlan(plan, me);
-      const md = loadModuleData('ventas');
-      md.rows = md.rows || [];
-      gen.filas.forEach(f => md.rows.push(f));
-      saveModuleData('ventas', md);
-      gen.bonos.forEach(b => incentivos.push(b));
-      if (gen.bonos.length) saveIncentivos();
-      plan.estado = 'generado';
-      plan.generadoEn = Date.now();
-      plan.actividades = gen.filas.length;
-      plan.bonos = gen.bonos.length;
-      plan.updatedAt = Date.now(); plan.updatedBy = me.id;
-      savePlanes();
-      return sendJSON(res, 200, {
-        plan, generadas: gen.filas.length, bonos: gen.bonos.length, removidas
-      });
-    }
-    const planActMatch = pathname.match(/^\/api\/planes\/([^/]+)\/actividades\/([^/]+)$/);
-    if (planActMatch && method === 'DELETE') {
-      const plan = planesMes.find(p => p.id === planActMatch[1]);
-      if (!plan) return sendJSON(res, 404, { error: 'Plan no encontrado' });
-      if (!planEdit(me, plan) || !planVisible(me, plan)) {
-        return sendJSON(res, 403, { error: 'No tienes permiso sobre este plan' });
-      }
-      const rowId = planActMatch[2];
-      const md = loadModuleData('ventas');
-      md.rows = md.rows || [];
-      const fila = md.rows.find(r => r.id === rowId && r.planId === plan.id);
-      if (!fila) return sendJSON(res, 404, { error: 'Actividad no encontrada en este plan' });
-      if (fila.estado !== 'En curso' || numero(fila.ventaRealizada) > 0) {
-        return sendJSON(res, 400, { error: 'No se puede eliminar: la actividad ya fue realizada o liquidada. Su historial se conserva.' });
-      }
-      let bono = null;
-      if (fila.incentivoId) {
-        bono = incentivos.find(i => i.id === fila.incentivoId) || null;
-        if (bono && (bono.pagado || bono.estado === 'Aprobado')) {
-          return sendJSON(res, 400, { error: 'No se puede eliminar: el bono de activación ya fue aprobado o pagado.' });
-        }
-      }
-      md.rows = md.rows.filter(r => r.id !== fila.id);
-      saveModuleData('ventas', md);
-      let bonoEliminado = false;
-      if (bono && bono.tipo === 'bonoActivacion') {
-        incentivos = incentivos.filter(i => i.id !== bono.id);
-        saveIncentivos();
-        bonoEliminado = true;
-      }
-      plan.actividades = (md.rows || []).filter(r => r.planId === plan.id).length;
-      plan.bonos = incentivos.filter(i => i.planId === plan.id && i.tipo === 'bonoActivacion').length;
-      plan.updatedAt = Date.now(); plan.updatedBy = me.id;
-      savePlanes();
-      return sendJSON(res, 200, { ok: true, bonoEliminado: bonoEliminado });
-    }
-    const planMatch = pathname.match(/^\/api\/planes\/([^/]+)$/);
-    if (planMatch && method === 'DELETE') {
-      const plan = planesMes.find(p => p.id === planMatch[1]);
-      if (!plan) return sendJSON(res, 404, { error: 'Plan no encontrado' });
-      if (!planEdit(me, plan) || !planVisible(me, plan)) {
-        return sendJSON(res, 403, { error: 'No tienes permiso sobre este plan' });
-      }
-      planesMes = planesMes.filter(p => p.id !== plan.id);
-      savePlanes();
-      return sendJSON(res, 200, { ok: true });
-    }
-    // ================= Fin Plan de mes =================
 
     // ================= Incentivos (campañas + ventas) =================
     // Visibilidad: supervisor/admin ven todo; el COORDINADOR ve TODAS las
@@ -2167,15 +1736,10 @@ const server = http.createServer(async (req, res) => {
       } else if (ids !== null && me.role !== 'coordinador') {
         lista = lista.filter(i => ids.indexOf(i.ownerId) >= 0 || ids.indexOf(i.promotorId) >= 0);
       }
-      // Los bonos de activación del Plan de mes son incentivos, pero NO son
-      // ventas de campaña: van en su propia colección para la vista consolidada.
-      const bonos = lista.filter(i => i.tipo === 'bonoActivacion');
-      let ventas = lista.filter(i => i.tipo !== 'bonoActivacion');
-      if (campanaId) ventas = ventas.filter(i => i.campanaId === campanaId);
-      const orden = (a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')) || (b.createdAt || 0) - (a.createdAt || 0);
-      ventas.sort(orden); bonos.sort(orden);
+      if (campanaId) lista = lista.filter(i => i.campanaId === campanaId);
+      lista.sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')) || (b.createdAt || 0) - (a.createdAt || 0));
       return sendJSON(res, 200, {
-        ventas: ventas, bonos: bonos,
+        ventas: lista,
         puedeAprobar: esJefeIncentivos(me),
         puedeExportar: esJefeIncentivos(me) || me.role === 'coordinador'
       });
@@ -2265,12 +1829,9 @@ const server = http.createServer(async (req, res) => {
       }
       const ids = idsVisiblesPara(me);
       if (ids !== null && ids.indexOf(ownerId) < 0) return sendJSON(res, 403, { error: 'No tienes permiso sobre ese representante' });
-      const esGrupoBonos = campanaId === '__bonos__';
       let n = 0;
       incentivos.forEach(i => {
-        const coincide = esGrupoBonos
-          ? i.tipo === 'bonoActivacion' && i.ownerId === ownerId
-          : i.campanaId === campanaId && i.tipo !== 'bonoActivacion' && i.ownerId === ownerId;
+        const coincide = i.campanaId === campanaId && i.ownerId === ownerId;
         if (coincide && i.estado === 'Aprobado' && !i.pagado) {
           i.pagado = true; i.fechaPago = fechaPago; i.pagadoPor = me.id; i.updatedAt = Date.now(); n++;
         }
@@ -2412,7 +1973,7 @@ try { fs.mkdirSync(path.join(DATA_DIR, 'data'), { recursive: true }); } catch (e
 try { fs.mkdirSync(BACKUP_DIR, { recursive: true }); } catch (e) { /* ya existe */ }
 loadGlobalData();
 loadIncentivosData();
-loadPlanData();
+loadCatalogoProductos();
 loadModulesRegistry();
 migrate();
 seed();

@@ -122,63 +122,6 @@ porcentajes. Si el precio facturado es menor al base, el incentivo es 0.
 Dos decimales y moneda US$. Borrar una campaña con ventas exige `confirmar:
 "BORRAR"` y elimina también sus ventas en cascada.
 
-## Plan de mes (de la meta al calendario)
-Cada representante puede armar su **cartera objetivo** a inicio de mes: elige
-clientes con autocompletado, producto del catálogo, monto esperado y número de
-contactos. El panel muestra dos coberturas: **total** (sobre la meta) y
-**diferenciada** (sobre la cuota mínima de productos diferenciados). La cuota
-por defecto es 30%, es editable por el supervisor y se guarda también dentro de
-cada meta (`cuotaDiferenciadaPct`). Guardar el borrador **no** crea nada en el
-calendario: las actividades se crean solo al pulsar **Generar actividades**.
-
-**Ciclo generado** (días configurables, por defecto 17 al 23, sin importar el día
-de la semana):
-
-| Fase | Cuándo | Contenido |
-|---|---|---|
-| `demanda` / `seguimiento` | Días 1 a 16 | Promoción de diferenciados; mínimo 2 contactos, sin monto |
-| `activacion` | Día 17 | Oferta, promoción, bonificación, descuento o envío gratis al cliente |
-| `cierre` | Día 23 | Visita de cierre con el monto completo en `ventaConcretar` |
-| `oportunidad` | Cualquier día | Ventas que aparecen en el mes; suman al realizado sin borrar el plan |
-
-Los genéricos tienen pedido base + cierre, sin obligación de demanda. Solo el
-cierre carga el monto, para no contar dos veces la misma venta. Las actividades
-son **filas normales de Ventas** con `planId`, `targetId`, `planFase`,
-`esDiferenciado` y `productoId`, por lo que calendario, listas, resumen, Excel y
-permisos siguen funcionando igual. El calendario añade una letra de fase (D, S,
-A, C) junto al `$` de venta programada.
-
-**Eliminar actividades**: la pestaña *Actividades* del plan muestra las filas ya
-generadas con fecha, fase, cliente, producto, monto, estado y un botón `×`.
-Ese botón retira la actividad del calendario y actualiza el contador del plan;
-si se elimina una activación con bono pendiente, el bono también se retira de
-*Incentivos*. Solo se pueden borrar actividades `En curso` sin venta realizada;
-lo ya concretado, aprobado o pagado conserva su historial.
-
-**Bonificaciones**: en la pestaña *Bonificaciones* se define la mecánica para el
-cliente y, si aplica, un **monto libre para el vendedor**. Ese bono se crea en
-`incentivos.json` con `tipo: "bonoActivacion"`, nace `Pendiente` y sigue el ciclo
-Pendiente → Aprobado → Pagado igual que una venta de campaña. Si se elige una
-campaña existente, el reparto de esa campaña se aplica al bono. La pestaña
-**Incentivos** muestra el consolidado: ventas de campaña + bonos de activación,
-con su propia tabla, aprobación, pago y hoja «Bonos de activación» en el Excel.
-El monto del bono **no** suma a la meta: es incentivo, no facturación.
-
-**Catálogo de productos**: botón *Productos* (solo supervisor/admin). Carga
-inicial: 84 productos del Excel, 31 diferenciados y 53 genéricos. Permite
-agregar, retirar (baja lógica: `activo: false`, nunca borrado) y recategorizar.
-La categoría se resuelve siempre desde el catálogo al generar; las actividades
-ya creadas conservan la categoría vigente en ese momento. Se puede exportar a
-Excel. Los representantes solo ven el desplegable de productos activos.
-
-**Configuración**: el supervisor edita desde el panel la ventana de cierre,
-la cuota por defecto, los contactos mínimos y el `order` de los botones. La
-ubicación de *Plan de mes* y *Productos* es configuración (`botones[].order`),
-no código fijo: moverlos no migrar datos. Si la meta cambia a mitad de mes, el
-plan guarda `metaSnapshot`; regenerar solo reemplaza lo aún no realizado ni
-pagado. Datos en `data/planes.json`, `data/catalogo-productos.json` y
-`data/plan-config.json`, incluidos en backup/restore.
-
 ## Apariencia
 Fondo de página claro (`--page`) y verde oscuro (`--bg`) reservado para cabeceras,
 pestaña activa y acentos, de modo que el encabezado del panel de metas ya no se

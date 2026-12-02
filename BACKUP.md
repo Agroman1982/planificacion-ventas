@@ -50,10 +50,8 @@ node tools/backup.js descargar "C:/mis-backups/rainbow"
 | `metas` | Las metas mensuales de venta |
 | `clientes` | Altas y bajas del catálogo (las 393 clientes de la base ya están en el repo) |
 | `todos` | Las tareas del to-do del supervisor |
-| `campanas` / `incentivos` | Campañas, ventas de incentivo y bonos de activación del Plan de mes |
+| `campanas` / `incentivos` | Campañas y ventas de incentivo |
 | `catalogoProductos` | Los 84 productos (31 diferenciados) con altas, bajas y recategorizaciones |
-| `planes` | Cartera objetivo y estado de cada Plan de mes |
-| `planConfig` | Ventana de cierre, cuota diferenciada, contactos mínimos y orden de botones |
 | `modulos` | Los registros de **ventas**, **marketing** e **I+D** |
 
 **No incluye las sesiones**: caducan solas en 7 días y no aportan nada a una
