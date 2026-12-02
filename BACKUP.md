@@ -51,7 +51,7 @@ node tools/backup.js descargar "C:/mis-backups/rainbow"
 | `clientes` | Altas y bajas del catálogo (las 393 clientes de la base ya están en el repo) |
 | `todos` | Las tareas del to-do del supervisor |
 | `campanas` / `incentivos` | Campañas y ventas de incentivo |
-| `catalogoProductos` | Los 84 productos (31 diferenciados) con altas, bajas y recategorizaciones |
+| `catalogoProductos` | Los 84 productos (31 Key Products) con altas, bajas y recategorizaciones |
 | `planesMes` / `planConfig` | Planes del mes, actividades KEY, clientes destacados y metas por cliente |
 | `modulos` | Los registros de **ventas** (incluidas las actividades del plan), **marketing** e **I+D** |
 

@@ -95,13 +95,13 @@ número de tareas pendientes (también como contador en el botón de la barra):
 ## Plan del mes
 El selector de vistas de Ventas pasa a ser **Calendario / Plan del mes / Resumen**
 (el botón «Lista» queda oculto). El botón «Productos» se elimina de la barra:
-el catálogo con estrella vive ahora dentro del **Gestor de parámetros**.
+el catálogo de **Key Products** vive ahora dentro del **Gestor de parámetros**.
 
 **Plan del mes**
 - La meta mensual se toma del panel **Metas** del representante. El rep elige de
   los 393 clientes del maestro cuáles trabajará y reparte la meta entre ellos.
 - Elige **cuántos productos Key** necesita (no hay un número fijo): se etiquetan
-  A, B, C, D… y deben ser diferenciados del catálogo.
+  A, B, C, D… y deben ser **Key Products** del catálogo.
 - Para cada cliente carga el monto de cada Key. La venta de **genéricos** se
   calcula por diferencia: objetivo del cliente menos la suma de sus Key.
 - **Ventas adicionales** es un monto único con nota opcional para clientes

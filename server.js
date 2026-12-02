@@ -112,7 +112,7 @@ function saveIncentivos() { return writeJsonSafe(INCENTIVOS_FILE, incentivos); }
 function uidInc(prefix) { return prefix + '_' + crypto.randomBytes(8).toString('hex'); }
 
 // ---------------- Catálogo maestro de productos ----------------
-// Fuente controlada de productos diferenciados / genéricos. La edición es
+// Fuente controlada de Key Products / genéricos. La edición es
 // solo de supervisor/admin; los representantes consultan los activos.
 const PRODUCTOS_FILE = path.join(DATA_DIR, 'data', 'catalogo-productos.json');
 const CATALOGO_BASE_FILE = path.join(__dirname, 'catalogo-productos-base.json');

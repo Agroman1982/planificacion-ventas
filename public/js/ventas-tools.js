@@ -1812,17 +1812,17 @@
     var act = st.prodCatalogo.filter(function (p) { return p.activo !== false; }).length;
     return '<div class="vt-inc-cond"><div class="vt-inc-cond-grid">' +
       '<div><span class="k">Productos activos</span><span class="v">' + act + '</span></div>' +
-      '<div><span class="k">Diferenciados</span><span class="v">' + dif + '</span></div>' +
+      '<div><span class="k">Key Products</span><span class="v">' + dif + '</span></div>' +
       '<div><span class="k">Genéricos</span><span class="v">' + (act - dif) + '</span></div>' +
       '</div></div>' +
       (editable ? '<div class="grid" style="grid-template-columns:2fr 1fr auto;align-items:end;margin-top:12px">' +
         '<div><label>Nuevo producto</label><input id="vtProdNuevo" placeholder="Nombre comercial"></div>' +
-        '<div><label>Categoría</label><select id="vtProdDif"><option value="0">Genérico</option><option value="1">Diferenciado</option></select></div>' +
+        '<div><label>Categoría</label><select id="vtProdDif"><option value="0">Genérico</option><option value="1">Key Product</option></select></div>' +
         '<div><button id="vtProdAdd">Agregar</button></div></div>' : '') +
       '<div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">' +
       '<input id="vtProdBuscar" placeholder="Buscar producto" style="max-width:260px">' +
       '<select id="vtProdFiltro" style="max-width:200px"><option value="">Todos</option>' +
-      '<option value="dif">Diferenciados</option><option value="gen">Genéricos</option>' +
+      '<option value="dif">Key Products</option><option value="gen">Genéricos</option>' +
       '<option value="inact">Retirados</option></select>' +
       (editable ? '<button class="ghost small" id="vtProdExcel">Exportar Excel</button>' : '') +
       '</div><div style="margin-top:10px;overflow-x:auto"><table class="vt-cat-tbl">' +
@@ -1845,11 +1845,11 @@
     tbody.innerHTML = lista.map(function (p) {
       return '<tr><td>' + esc(p.nombre) + '</td>' +
         '<td><span class="vt-cat-badge ' + (p.esDiferenciado ? 'dif' : 'gen') + '">' +
-        (p.esDiferenciado ? 'Diferenciado' : 'Genérico') + '</span></td>' +
+        (p.esDiferenciado ? 'Key Product' : 'Genérico') + '</span></td>' +
         '<td>' + (p.activo === false ? '<span class="vt-inc-estado rechazado">Retirado</span>' :
           '<span class="vt-inc-estado aprobado">Activo</span>') + '</td>' +
         (esJefeInc() ? '<td><button class="ghost small" data-prod-cat="' + esc(p.id) + '">' +
-          (p.esDiferenciado ? 'Marcar genérico' : 'Marcar diferenciado') + '</button> ' +
+          (p.esDiferenciado ? 'Marcar genérico' : 'Marcar Key Product') + '</button> ' +
           '<button class="ghost small" data-prod-act="' + esc(p.id) + '">' +
           (p.activo === false ? 'Reactivar' : 'Retirar') + '</button></td>' : '') + '</tr>';
     }).join('') || '<tr><td colspan="4" class="muted">Sin productos para este filtro.</td></tr>';
@@ -1899,7 +1899,7 @@
               { label: 'Categoría', width: 18, type: 'text' },
               { label: 'Estado', width: 14, type: 'text' }],
             rows: st.prodCatalogo.map(function (p) {
-              return [p.nombre, p.esDiferenciado ? 'Diferenciado' : 'Genérico',
+              return [p.nombre, p.esDiferenciado ? 'Key Product' : 'Genérico',
                 p.activo === false ? 'Retirado' : 'Activo'];
             })
           }]);
@@ -2082,7 +2082,7 @@
           (editable ? ' <button class="vt-plan-x" data-key-quit="' + esc(k.productoId) + '">×</button>' : '') + '</span>';
       }).join('') || '<span class="muted">Aún no elegiste productos Key.</span>') + '</div>';
     if (editable) {
-      html += '<div class="vt-plan-add"><select id="vtPlanKeyNuevo"><option value="">Elegir producto diferenciado</option>' + opcionesDif + '</select>' +
+      html += '<div class="vt-plan-add"><select id="vtPlanKeyNuevo"><option value="">Elegir Key Product</option>' + opcionesDif + '</select>' +
         '<button class="ghost small" id="vtPlanKeyAdd">Agregar Key</button></div>';
     }
     html += '</section>';
@@ -2197,7 +2197,7 @@
       RainbowXLSX.descargar('catalogo_productos_' + hoy() + '.xlsx', [{
         name: 'Catálogo',
         cols: [{ label: 'Producto', width: 32, type: 'text' }, { label: 'Categoría', width: 18, type: 'text' }, { label: 'Estado', width: 14, type: 'text' }],
-        rows: st.prodCatalogo.map(function (p) { return [p.nombre, p.esDiferenciado ? 'Diferenciado' : 'Genérico', p.activo === false ? 'Retirado' : 'Activo']; })
+        rows: st.prodCatalogo.map(function (p) { return [p.nombre, p.esDiferenciado ? 'Key Product' : 'Genérico', p.activo === false ? 'Retirado' : 'Activo']; })
       }]);
     };
     pintarProductos();
