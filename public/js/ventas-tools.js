@@ -740,6 +740,8 @@
         return '<option value="' + esc(x.id) + '">' + esc(x.name) + ' (' + esc(ROLE_LABEL[x.role] || x.role) + ')</option>';
       }).join('');
       $('vtSaveTodo').onclick = guardarTodo;
+      // El cliente del ToDo usa el mismo listado maestro que el formulario.
+      if (window.RainbowClientes) RainbowClientes.adjuntar($('vtTodoCliente'));
       // El representante ve la lista, pero NO puede asignar tareas.
       var wrap = $('vtTodoFormWrap'); if (wrap) wrap.classList.toggle('hide', !esJefe());
       pintarTodos();
