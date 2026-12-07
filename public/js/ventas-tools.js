@@ -1177,7 +1177,7 @@
       html += '<div style="overflow-x:auto"><table class="vt-inc-tbl"><thead><tr>' +
         '<th>Fecha</th><th>Vendedor</th><th>Promotor</th><th>Cliente</th><th>Producto</th>' +
         '<th>Cant.</th><th>Base</th><th>Facturado</th><th>Utilidad</th><th>Inc. vendedor</th>' +
-        '<th>Inc. promotor</th><th>Estado</th><th>Motivo de rechazo</th><th>Pago</th>' + (st.incPuedeAprobar || incVista.some(function (v) { return v.ownerId === u.id; }) ? '<th></th>' : '') +
+        '<th>Inc. promotor</th><th>Estado</th><th>Motivo de rechazo</th><th>Pago</th>' + (st.incPuedeAprobar || incVista.some(function (v) { return v.ownerId === u.id; }) ? '<th class="vt-inc-acciones">Acciones</th>' : '') +
         '</tr></thead><tbody>';
       incVista.forEach(function (v) {
         html += '<tr>' +
@@ -1190,7 +1190,7 @@
           '<td><span class="vt-inc-estado ' + esc(v.estado.toLowerCase()) + '">' + esc(v.estado) + '</span></td>' +
           '<td>' + (v.motivoRechazo ? esc(v.motivoRechazo) : '—') + '</td>' +
           '<td>' + (v.pagado ? fmtFecha(v.fechaPago) : '—') + '</td>' +
-          '<td>' + (st.incPuedeAprobar && v.estado !== 'Aprobado' && !v.pagado ?
+          '<td class="vt-inc-acciones">' + (st.incPuedeAprobar && v.estado !== 'Aprobado' && !v.pagado ?
             '<button class="small" data-inc-apr="' + esc(v.id) + '">Aprobar</button> ' +
             '<button class="ghost small" data-inc-rech="' + esc(v.id) + '">Rechazar</button>' : '') + '</td>' +
           '</tr>';
