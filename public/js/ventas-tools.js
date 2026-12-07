@@ -1158,12 +1158,15 @@
     var porPersona = {};
     incVista.forEach(function (v) {
       var k = v.ownerId;
-      if (!porPersona[k]) porPersona[k] = { nombre: v.ownerNombre || '—', n: 0, utilidad: 0, ven: 0, pro: 0, aprobadas: 0, pagadas: 0, pendiente: 0 };
-      var g = porPersona[k]; g.n++; g.utilidad += Number(v.utilidad) || 0;
-      g.ven += Number(v.incentivoVendedor) || 0; g.pro += Number(v.incentivoPromotor) || 0;
-      if (v.estado === 'Aprobado') g.aprobadas++;
-      if (v.pagado) g.pagadas++;
-      else if (v.estado === 'Aprobado') g.pendiente += Number(v.incentivoVendedor) || 0;
+      if (!porPersona[k]) porPersona[k] = { nombre: v.ownerNombre || '—', registradas: 0, aprobadas: 0, incentivo: 0, pendientes: 0, pagadas: 0 };
+      var g = porPersona[k];
+      g.registradas++;
+      if (v.estado === 'Aprobado') {
+        g.aprobadas++;
+        g.incentivo += Number(v.incentivoVendedor) || 0;
+        if (v.pagado) g.pagadas++;
+        else g.pendientes += Number(v.incentivoVendedor) || 0;
+      }
     });
     var nombres = Object.keys(porPersona).sort(function (a, b) { return porPersona[a].nombre.localeCompare(porPersona[b].nombre, 'es'); });
 
@@ -1177,7 +1180,6 @@
         '<th>Inc. promotor</th><th>Estado</th><th>Motivo de rechazo</th><th>Pago</th>' + (st.incPuedeAprobar || incVista.some(function (v) { return v.ownerId === u.id; }) ? '<th></th>' : '') +
         '</tr></thead><tbody>';
       incVista.forEach(function (v) {
-        var puedeBorrar = st.incPuedeAprobar || (v.ownerId === u.id && v.estado === 'Pendiente');
         html += '<tr>' +
           '<td>' + fmtFecha(v.fecha) + '</td><td>' + esc(v.ownerNombre || '—') + '</td>' +
           '<td>' + esc(v.promotorNombre || '—') + '</td><td>' + esc(v.cliente) + '</td>' +
@@ -1190,8 +1192,7 @@
           '<td>' + (v.pagado ? fmtFecha(v.fechaPago) : '—') + '</td>' +
           '<td>' + (st.incPuedeAprobar && v.estado !== 'Aprobado' && !v.pagado ?
             '<button class="small" data-inc-apr="' + esc(v.id) + '">Aprobar</button> ' +
-            '<button class="ghost small" data-inc-rech="' + esc(v.id) + '">Rechazar</button> ' : '') +
-            (puedeBorrar && !v.pagado ? '<button class="ghost small" data-inc-del="' + esc(v.id) + '">Borrar</button>' : '') + '</td>' +
+            '<button class="ghost small" data-inc-rech="' + esc(v.id) + '">Rechazar</button>' : '') + '</td>' +
           '</tr>';
       });
       html += '</tbody></table></div>';
@@ -1203,14 +1204,15 @@
     if ((esJefe || esCoordi) && nombres.length) {
       html += '<div class="card" style="margin-top:14px"><h3 style="margin:0 0 10px;font-size:15px">Resumen por representante</h3>' +
         '<div style="overflow-x:auto"><table class="vt-inc-tbl"><thead><tr>' +
-        '<th>Representante</th><th>Ventas</th><th>Utilidad</th><th>Inc. vendedor</th><th>Inc. promotor</th>' +
-        '<th>Aprobadas</th><th>Pagadas</th><th>Pendiente de pago</th>' + (esJefe ? '<th></th>' : '') + '</tr></thead><tbody>';
+        '<th>Representante</th><th>Ventas Registradas</th><th>Ventas Aprobadas</th>' +
+        '<th>Incentivo Representante</th><th>Estado</th></tr></thead><tbody>';
       nombres.forEach(function (k) {
         var g = porPersona[k];
-        html += '<tr><td>' + esc(g.nombre) + '</td><td>' + g.n + '</td><td>' + money(g.utilidad) + '</td>' +
-          '<td>' + money(g.ven) + '</td><td>' + money(g.pro) + '</td><td>' + g.aprobadas + '</td><td>' + g.pagadas + '</td>' +
-          '<td>' + money(g.pendiente) + '</td>' +
-          (esJefe ? '<td><button class="small" data-inc-pagar="' + esc(k) + '">Registrar pago</button></td>' : '') + '</tr>';
+        var estado = g.pendientes > 0 ? '<span class="vt-inc-estado">Pendiente de pago</span>' :
+          (g.pagadas > 0 ? '<span class="vt-inc-estado aprobado">Pagado</span>' : '<span class="vt-inc-estado">Sin pago pendiente</span>');
+        var botonPago = esJefe ? '<button class="small" data-inc-pagar="' + esc(k) + '" style="margin-left:8px">Registrar pago</button>' : '';
+        html += '<tr><td>' + esc(g.nombre) + '</td><td>' + g.registradas + '</td><td>' + g.aprobadas + '</td>' +
+          '<td>' + money(g.incentivo) + '</td><td>' + estado + botonPago + '</td></tr>';
       });
       html += '</tbody></table></div></div>';
     }
@@ -1252,11 +1254,10 @@
       syncProducto();
     }
 
-    container.querySelectorAll('[data-inc-apr],[data-inc-rech],[data-inc-del],[data-inc-pagar]').forEach(function (b) {
+    container.querySelectorAll('[data-inc-apr],[data-inc-rech],[data-inc-pagar]').forEach(function (b) {
       b.onclick = function () {
         if (b.dataset.incApr) cambiarEstado(b.dataset.incApr, 'aprobar', container, '');
         else if (b.dataset.incRech) abrirRechazo(b.dataset.incRech, container);
-        else if (b.dataset.incDel) borrarVenta(b.dataset.incDel, container);
         else if (b.dataset.incPagar) abrirPago(b.dataset.incPagar, container);
       };
     });
@@ -1317,15 +1318,6 @@
         cambiarEstado(id, 'rechazar', container, motivo);
         cerrarModal();
       };
-    });
-  }
-
-  function borrarVenta(id, container) {
-    if (!window.confirm('¿Borrar esta venta? Esta acción no se puede deshacer.')) return;
-    api('DELETE', '/api/incentivos/' + encodeURIComponent(id)).then(function (r) {
-      if (!r.ok) { toast((r.data && r.data.error) || 'No se pudo borrar'); return; }
-      toast('Venta borrada');
-      cargarIncentivos(function () { renderIncentivos(container); });
     });
   }
 
