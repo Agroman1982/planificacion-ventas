@@ -106,6 +106,14 @@ function loadIncentivosData() {
   if (fs.existsSync(INCENTIVOS_FILE)) {
     try { const raw = JSON.parse(fs.readFileSync(INCENTIVOS_FILE, 'utf8')); if (Array.isArray(raw)) incentivos = raw; } catch (e) { /* corrupto */ }
   }
+  // Compatibilidad con ventas antiguas: antes existía un único estado de pago
+  // para la venta completa. Ahora cada participante puede liquidarse por separado.
+  incentivos.forEach(v => {
+    if (typeof v.pagadoVendedor !== 'boolean') v.pagadoVendedor = v.pagado === true;
+    if (typeof v.pagadoPromotor !== 'boolean') v.pagadoPromotor = v.pagado === true && !!v.promotorId;
+    if (typeof v.fechaPagoVendedor !== 'string') v.fechaPagoVendedor = v.pagado ? (v.fechaPago || '') : '';
+    if (typeof v.fechaPagoPromotor !== 'string') v.fechaPagoPromotor = v.pagado && v.promotorId ? (v.fechaPago || '') : '';
+  });
 }
 function saveCampanas() { return writeJsonSafe(CAMPAÑAS_FILE, campanas); }
 function saveIncentivos() { return writeJsonSafe(INCENTIVOS_FILE, incentivos); }
@@ -322,7 +330,7 @@ function recalcularVentasCampana(campanaId) {
   if (!camp) return -1;
   let n = 0;
   incentivos.forEach(v => {
-    if (v.campanaId !== campanaId || v.pagado) return;
+    if (v.campanaId !== campanaId || v.pagado || v.pagadoVendedor || v.pagadoPromotor) return;
     const part = participanteDe(camp, v.ownerId);
     if (!part) return;
     const calc = calcularIncentivo(v.precioBase, v.precioFacturado, v.cantidad,
@@ -2094,6 +2102,8 @@ const server = http.createServer(async (req, res) => {
         utilidad: calc.utilidad, incentivoVendedor: calc.incentivoVendedor, incentivoPromotor: calc.incentivoPromotor,
         pctVendedor: calc.pctVendedor, pctPromotor: calc.pctPromotor,
         estado: 'Pendiente', pagado: false, fechaPago: '',
+        pagadoVendedor: false, fechaPagoVendedor: '',
+        pagadoPromotor: false, fechaPagoPromotor: '',
         observaciones: texto(body.observaciones, 500),
         createdBy: me.id, createdAt: Date.now(), updatedAt: Date.now()
       };
@@ -2124,21 +2134,35 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req);
       const campanaId = texto(body.campanaId, 60);
       const ownerId = texto(body.ownerId, 60);
+      const participanteTipo = body.participanteTipo === 'promotor' ? 'promotor' : 'vendedor';
       const fechaPago = texto(body.fechaPago, 10);
       if (!campanaId || !ownerId || !fechaValida(fechaPago)) {
-        return sendJSON(res, 400, { error: 'Campaña, representante y fecha de pago son obligatorios' });
+        return sendJSON(res, 400, { error: 'Campaña, participante y fecha de pago son obligatorios' });
       }
       const ids = idsVisiblesPara(me);
-      if (ids !== null && ids.indexOf(ownerId) < 0) return sendJSON(res, 403, { error: 'No tienes permiso sobre ese representante' });
+      if (ids !== null && ids.indexOf(ownerId) < 0) return sendJSON(res, 403, { error: 'No tienes permiso sobre ese participante' });
       let n = 0;
       incentivos.forEach(i => {
-        const coincide = i.campanaId === campanaId && i.ownerId === ownerId;
-        if (coincide && i.estado === 'Aprobado' && !i.pagado) {
-          i.pagado = true; i.fechaPago = fechaPago; i.pagadoPor = me.id; i.updatedAt = Date.now(); n++;
+        if (typeof i.pagadoVendedor !== 'boolean') i.pagadoVendedor = i.pagado === true;
+        if (typeof i.pagadoPromotor !== 'boolean') i.pagadoPromotor = i.pagado === true && !!i.promotorId;
+        const coincide = i.campanaId === campanaId &&
+          (participanteTipo === 'promotor' ? i.promotorId === ownerId : i.ownerId === ownerId);
+        const yaPagado = participanteTipo === 'promotor' ? i.pagadoPromotor : i.pagadoVendedor;
+        if (coincide && i.estado === 'Aprobado' && !yaPagado) {
+          if (participanteTipo === 'promotor') {
+            i.pagadoPromotor = true; i.fechaPagoPromotor = fechaPago;
+          } else {
+            i.pagadoVendedor = true; i.fechaPagoVendedor = fechaPago;
+          }
+          const vendedorPagado = i.pagadoVendedor === true;
+          const promotorPagado = !i.promotorId || i.pagadoPromotor === true;
+          i.pagado = vendedorPagado && promotorPagado;
+          if (i.pagado) i.fechaPago = fechaPago;
+          i.pagadoPor = me.id; i.updatedAt = Date.now(); n++;
         }
       });
       if (n) saveIncentivos();
-      return sendJSON(res, 200, { pagadas: n });
+      return sendJSON(res, 200, { pagadas: n, participanteTipo });
     }
 
     const incDel = pathname.match(/^\/api\/incentivos\/([^/]+)$/);

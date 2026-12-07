@@ -1154,21 +1154,31 @@
     }
 
     // Resumen de la campaña: totales por persona y estado de pago.
-    var selector = esJefe ? '' : '';
     var porPersona = {};
-    incVista.forEach(function (v) {
-      var k = v.ownerId;
-      if (!porPersona[k]) porPersona[k] = { nombre: v.ownerNombre || '—', registradas: 0, aprobadas: 0, incentivo: 0, pendientes: 0, pagadas: 0 };
+    function sumarParticipante(id, nombre, tipo, v, incentivo, pagado) {
+      if (!id) return;
+      var k = tipo + ':' + id;
+      if (!porPersona[k]) porPersona[k] = { id: id, tipo: tipo, nombre: nombre || '—', registradas: 0, aprobadas: 0, incentivo: 0, pendientes: 0, pagadas: 0 };
       var g = porPersona[k];
       g.registradas++;
       if (v.estado === 'Aprobado') {
         g.aprobadas++;
-        g.incentivo += Number(v.incentivoVendedor) || 0;
-        if (v.pagado) g.pagadas++;
-        else g.pendientes += Number(v.incentivoVendedor) || 0;
+        g.incentivo += Number(incentivo) || 0;
+        if (pagado) g.pagadas++;
+        else g.pendientes += Number(incentivo) || 0;
       }
+    }
+    incVista.forEach(function (v) {
+      // La venta pertenece al vendedor y, si existe, también al promotor.
+      // Ambos deben aparecer como participantes liquidables del resumen.
+      var pagoVendedor = v.pagadoVendedor === true || v.pagado === true;
+      var pagoPromotor = v.pagadoPromotor === true || v.pagado === true;
+      sumarParticipante(v.ownerId, v.ownerNombre, 'Vendedor', v, v.incentivoVendedor, pagoVendedor);
+      if (v.promotorId) sumarParticipante(v.promotorId, v.promotorNombre, 'Promotor', v, v.incentivoPromotor, pagoPromotor);
     });
-    var nombres = Object.keys(porPersona).sort(function (a, b) { return porPersona[a].nombre.localeCompare(porPersona[b].nombre, 'es'); });
+    var nombres = Object.keys(porPersona).sort(function (a, b) {
+      return porPersona[a].nombre.localeCompare(porPersona[b].nombre, 'es');
+    });
 
     html += '<div class="card" style="margin-top:14px"><h3 style="margin:0 0 10px;font-size:15px">Detalle de ventas</h3>';
     if (!incVista.length) {
@@ -1210,8 +1220,8 @@
         var g = porPersona[k];
         var estado = g.pendientes > 0 ? '<span class="vt-inc-estado">Pendiente de pago</span>' :
           (g.pagadas > 0 ? '<span class="vt-inc-estado aprobado">Pagado</span>' : '<span class="vt-inc-estado">Sin pago pendiente</span>');
-        var botonPago = esJefe ? '<button class="small" data-inc-pagar="' + esc(k) + '" style="margin-left:8px">Registrar pago</button>' : '';
-        html += '<tr><td>' + esc(g.nombre) + '</td><td>' + g.registradas + '</td><td>' + g.aprobadas + '</td>' +
+        var botonPago = esJefe ? '<button class="small" data-inc-pagar="' + esc(g.id) + '" data-inc-pagar-tipo="' + esc(g.tipo.toLowerCase()) + '" style="margin-left:8px">Registrar pago</button>' : '';
+        html += '<tr><td><b>' + esc(g.nombre) + '</b><span class="vt-inc-role">' + esc(g.tipo) + '</span></td><td>' + g.registradas + '</td><td>' + g.aprobadas + '</td>' +
           '<td>' + money(g.incentivo) + '</td><td>' + estado + botonPago + '</td></tr>';
       });
       html += '</tbody></table></div></div>';
@@ -1258,7 +1268,7 @@
       b.onclick = function () {
         if (b.dataset.incApr) cambiarEstado(b.dataset.incApr, 'aprobar', container, '');
         else if (b.dataset.incRech) abrirRechazo(b.dataset.incRech, container);
-        else if (b.dataset.incPagar) abrirPago(b.dataset.incPagar, container);
+        else if (b.dataset.incPagar) abrirPago(b.dataset.incPagar, container, b.dataset.incPagarTipo || 'vendedor');
       };
     });
   }
@@ -1412,16 +1422,21 @@
     });
   }
 
-  function abrirPago(ownerId, container) {
+  function abrirPago(ownerId, container, participanteTipo) {
     var camp = campanaActual(); if (!camp) return;
-    var nombre = (st.incVentas.filter(function (v) { return v.ownerId === ownerId; })[0] || {}).ownerNombre || ownerId;
-    var html = '<p>Se marcarán como <b>pagadas</b> todas las ventas aprobadas de <b>' + esc(nombre) + '</b> pendientes de pago en esta campaña.</p>' +
+    participanteTipo = participanteTipo === 'promotor' ? 'promotor' : 'vendedor';
+    var venta = st.incVentas.filter(function (v) {
+      return participanteTipo === 'promotor' ? v.promotorId === ownerId : v.ownerId === ownerId;
+    })[0] || {};
+    var nombre = participanteTipo === 'promotor' ? (venta.promotorNombre || ownerId) : (venta.ownerNombre || ownerId);
+    var etiqueta = participanteTipo === 'promotor' ? 'promotor' : 'representante';
+    var html = '<p>Se marcarán como <b>pagadas</b> todas las ventas aprobadas de <b>' + esc(nombre) + '</b> como ' + etiqueta + ' pendientes de pago en esta campaña.</p>' +
       '<div><label>Fecha de bonificación / pago</label><input type="date" id="vtPagoFecha" value="' + hoy() + '"></div>' +
       '<div id="vtPagoErr" class="vt-err"></div><button id="vtPagoSave" style="margin-top:12px">Registrar pago</button>';
     abrirModal('Registrar pago', html, function () {
       $('vtPagoSave').onclick = function () {
         api('POST', '/api/incentivos/pagar', {
-          campanaId: camp.id, ownerId: ownerId, fechaPago: val('vtPagoFecha')
+          campanaId: camp.id, ownerId: ownerId, participanteTipo: participanteTipo, fechaPago: val('vtPagoFecha')
         }).then(function (r) {
           if (!r.ok) { error('vtPagoErr', (r.data && r.data.error) || 'No se pudo registrar'); return; }
           cerrarModal(); toast((r.data.pagadas || 0) + ' ventas marcadas como pagadas');
