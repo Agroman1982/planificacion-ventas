@@ -2117,7 +2117,9 @@ const server = http.createServer(async (req, res) => {
       if (!esJefeIncentivos(me)) return sendJSON(res, 403, { error: 'Solo el supervisor puede aprobar ventas' });
       const venta = incentivos.find(i => i.id === incMatch[1]);
       if (!venta) return sendJSON(res, 404, { error: 'Venta no encontrada' });
-      if (venta.pagado) return sendJSON(res, 400, { error: 'No se puede cambiar una venta ya pagada' });
+      if (venta.pagado || venta.pagadoVendedor || venta.pagadoPromotor) {
+        return sendJSON(res, 400, { error: 'No se puede cambiar una venta con pagos registrados' });
+      }
       const body = await readBody(req);
       const esRechazo = incMatch[2] === 'rechazar';
       const motivo = texto(body && body.motivo, 500);

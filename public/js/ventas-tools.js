@@ -1200,9 +1200,8 @@
           '<td><span class="vt-inc-estado ' + esc(v.estado.toLowerCase()) + '">' + esc(v.estado) + '</span></td>' +
           '<td>' + (v.motivoRechazo ? esc(v.motivoRechazo) : '—') + '</td>' +
           '<td>' + (v.pagado ? fmtFecha(v.fechaPago) : '—') + '</td>' +
-          '<td class="vt-inc-acciones">' + (st.incPuedeAprobar && v.estado !== 'Aprobado' && !v.pagado ?
-            '<button class="small" data-inc-apr="' + esc(v.id) + '">Aprobar</button> ' +
-            '<button class="ghost small" data-inc-rech="' + esc(v.id) + '">Rechazar</button>' : '') + '</td>' +
+          '<td class="vt-inc-acciones">' + (st.incPuedeAprobar && !v.pagado && !v.pagadoVendedor && !v.pagadoPromotor ?
+            '<button class="small" data-inc-editar-estado="' + esc(v.id) + '">Editar</button>' : '') + '</td>' +
           '</tr>';
       });
       html += '</tbody></table></div>';
@@ -1264,10 +1263,9 @@
       syncProducto();
     }
 
-    container.querySelectorAll('[data-inc-apr],[data-inc-rech],[data-inc-pagar]').forEach(function (b) {
+    container.querySelectorAll('[data-inc-editar-estado],[data-inc-pagar]').forEach(function (b) {
       b.onclick = function () {
-        if (b.dataset.incApr) cambiarEstado(b.dataset.incApr, 'aprobar', container, '');
-        else if (b.dataset.incRech) abrirRechazo(b.dataset.incRech, container);
+        if (b.dataset.incEditarEstado) abrirEditarEstado(b.dataset.incEditarEstado, container);
         else if (b.dataset.incPagar) abrirPago(b.dataset.incPagar, container, b.dataset.incPagarTipo || 'vendedor');
       };
     });
@@ -1307,6 +1305,47 @@
       if (!r.ok) { toast((r.data && r.data.error) || 'No se pudo actualizar'); return; }
       toast(accion === 'aprobar' ? 'Venta aprobada' : 'Venta rechazada');
       cargarIncentivos(function () { renderIncentivos(container); });
+    });
+  }
+
+  function abrirEditarEstado(id, container) {
+    var venta = st.incVentas.filter(function (v) { return v.id === id; })[0] || {};
+    if (!venta.id) return;
+    var estado = venta.estado === 'Aprobado' || venta.estado === 'Rechazado' ? venta.estado : 'Pendiente';
+    var html = '<p>Corrige el estado de la venta de <b>' + esc(venta.ownerNombre || '—') + '</b> · ' +
+      esc(venta.cliente || '') + '.</p>' +
+      '<div><label>Estado</label><select id="vtEstadoEditar">' +
+      '<option value="Aprobado"' + (estado === 'Aprobado' ? ' selected' : '') + '>Aprobar</option>' +
+      '<option value="Rechazado"' + (estado === 'Rechazado' ? ' selected' : '') + '>Rechazar</option>' +
+      '</select></div>' +
+      '<div id="vtEstadoMotivoWrap"><label>Motivo del rechazo (obligatorio)</label>' +
+      '<textarea id="vtEstadoMotivo" rows="3" maxlength="500" placeholder="Ej: El precio facturado no coincide con la factura">' +
+      esc(venta.motivoRechazo || '') + '</textarea></div>' +
+      '<div id="vtEstadoErr" class="vt-err"></div>' +
+      '<div style="display:flex;gap:8px;margin-top:12px"><button id="vtEstadoSave">Guardar estado</button>' +
+      '<button class="ghost" id="vtEstadoCancel">Cancelar</button></div>';
+    abrirModal('Editar estado de la venta', html, function () {
+      var sel = $('vtEstadoEditar');
+      var motivoWrap = $('vtEstadoMotivoWrap');
+      function pintarMotivo() { motivoWrap.style.display = sel.value === 'Rechazado' ? '' : 'none'; }
+      sel.onchange = pintarMotivo;
+      pintarMotivo();
+      $('vtEstadoCancel').onclick = cerrarModal;
+      $('vtEstadoSave').onclick = function () {
+        var nuevo = sel.value;
+        var motivo = val('vtEstadoMotivo');
+        if (nuevo === 'Rechazado' && !motivo) {
+          error('vtEstadoErr', 'Escribe el motivo del rechazo.'); return;
+        }
+        error('vtEstadoErr', 'Guardando...', true);
+        api('PUT', '/api/incentivos/' + encodeURIComponent(id) + '/' + (nuevo === 'Aprobado' ? 'aprobar' : 'rechazar'),
+          nuevo === 'Aprobado' ? {} : { motivo: motivo }).then(function (r) {
+            if (!r.ok) { error('vtEstadoErr', (r.data && r.data.error) || 'No se pudo actualizar'); return; }
+            cerrarModal();
+            toast(nuevo === 'Aprobado' ? 'Venta aprobada' : 'Venta rechazada');
+            cargarIncentivos(function () { renderIncentivos(container); });
+          });
+      };
     });
   }
 
