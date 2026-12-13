@@ -64,7 +64,8 @@ En `/` y `/app`, arriba de la barra de herramientas de Ventas se muestra:
   mini barra por representante. **Sólo aparecen vendedores** (`retail`, `kam`,
   `promotor`): los jefes no se listan ni se cuentan en el Total. Un clic en un
   vendedor abre el **Calendario**, selecciona su nombre, muestra solo sus
-  actividades y desplaza la pantalla hasta esa vista.
+  actividades y desplaza la pantalla hasta esa vista. Al entrar después a **Plan
+  del mes**, se abre el plan del mismo representante y periodo.
 - En la cabecera del **Calendario** se eligen el **Vendedor (equipo)** y el
   **mes** desde listas desplegables; se conservan «Anterior», «Hoy» y
   «Siguiente». Para supervisor/admin quedan ocultos los filtros secundarios de
@@ -102,29 +103,20 @@ El selector de vistas de Ventas pasa a ser **Calendario / Plan del mes / Resumen
 (el botón «Lista» queda oculto). El botón «Productos» se elimina de la barra:
 el catálogo de **Key Products** vive ahora dentro del **Gestor de parámetros**.
 
-**Plan del mes**
-- La meta mensual se toma del panel **Metas** del representante. El rep elige de
-  los 393 clientes del maestro cuáles trabajará y reparte la meta entre ellos.
-- Elige **cuántos productos Key** necesita (no hay un número fijo): se etiquetan
-  A, B, C, D… y deben ser **Key Products** del catálogo.
-- Para cada cliente carga el monto de cada Key. La venta de **genéricos** se
-  calcula por diferencia: objetivo del cliente menos la suma de sus Key.
-- **Ventas adicionales** es un monto único con nota opcional para clientes
-  pequeños o eventuales. Un indicador muestra
-  `suma de clientes + adicionales` frente a la meta (en verde si cuadra, en rojo
-  si falta o sobra).
-- Al pulsar un cliente se despliega una cortina con dos bloques plegables:
-  **Sell-out Genéricos** y **Actividades KEY PRODUCTS**. Cada actividad lleva
-  fecha elegida libremente dentro del mes, tipo, producto y descripción.
-- Los tipos de **Sell-out** salen del mismo desplegable de *Tipo de Actividad*
-  (16 opciones) y el producto se elige solo entre los genéricos activos.
-  Los tipos **KEY** salen de la lista configurable del gestor.
-- Si agregas Key Products al borrador, al guardar una actividad el plan se
-  persiste automáticamente: no hace falta pulsar antes «Guardar plan».
-- Cada actividad se crea como una actividad real de Ventas con la etiqueta
-  **P · Plan del mes** en el calendario. Cuenta en metas y exportes; el filtro
-  **Origen** permite ver solo las del plan o solo las manuales. Borrar la
-  actividad desde el plan la retira también del calendario.
+**Plan Key Product**
+- Selecciona un **Key Product habilitado** y busca un **cliente del maestro**.
+  «Crear plan Sell-out» guarda y abre una ficha plegable para ese par.
+- Puedes repetir un producto con otros clientes o seleccionar otros productos
+  con el mismo cliente. El mismo par no se duplica para el representante y mes.
+- Cada ficha tiene **Venta planificada del mes (US$)** y **Comentarios del
+  supervisor**. Solo supervisor/admin pueden editar el comentario; el
+  representante lo puede leer. «Guardar datos del plan» persiste esos campos.
+- Dentro de la ficha puedes agregar varias actividades con fecha del mismo mes,
+  tipo configurable en el Gestor y descripción. Se crean como filas reales de
+  Ventas con la etiqueta **P · Plan del mes** y el producto y cliente de la ficha.
+  El monto mensual se guarda una sola vez en la ficha, no en cada actividad.
+- «Plan anterior · solo consulta» mantiene visibles los datos históricos cuando
+  existen. El cambio de interfaz no borra sus registros del calendario.
 
 **Gestor de parámetros** (solo supervisor/admin, pestaña dentro de Plan del mes)
 - Alta, baja y renombrado de actividades KEY.

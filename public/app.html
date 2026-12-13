@@ -261,12 +261,10 @@
   .vt-plan-tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);padding-bottom:6px}
   .vt-plan-tabs button{border:0;background:#EEF2F6;color:var(--muted);padding:7px 12px;border-radius:8px;font-weight:700}
   .vt-plan-tabs button.activo{background:var(--brand);color:#fff}
-  .vt-plan-resumen{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .vt-plan-resumen{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
   .vt-plan-resumen>div{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column}
   .vt-plan-resumen .k{font-size:11px;color:var(--muted);text-transform:uppercase;font-weight:700}
   .vt-plan-resumen .v{font-size:18px;font-weight:800}
-  .vt-plan-resumen .ok .v{color:#0B7A46}
-  .vt-plan-resumen .mal .v{color:var(--bad)}
   .vt-plan-sec{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px}
   .vt-plan-sec h3{margin:0 0 8px;font-size:15px}
   .vt-plan-keys{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
@@ -275,19 +273,28 @@
   .vt-plan-add{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   .vt-plan-add input,.vt-plan-add select{padding:7px 8px;width:auto;min-width:180px}
   .vt-plan-dest{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
-  .vt-plan-cliente{border:1px solid var(--line);border-radius:10px;margin-top:8px;overflow:hidden}
-  .vt-plan-clihead{display:flex;gap:10px;align-items:center;padding:10px 12px;cursor:pointer;background:#F8FBF9}
-  .vt-plan-clihead strong{flex:0 0 auto}
-  .vt-plan-clihead .muted{flex:1;text-align:right}
-  .vt-plan-flecha{color:var(--brand)}
-  .vt-plan-curtain,.vt-plan-curbody{padding:12px;max-height:1600px;overflow:hidden;transition:max-height .25s ease}
-  .vt-plan-generic{margin:10px 0;padding:8px 10px;background:#F1F7F4;border-radius:8px;font-size:13px}
-  .vt-plan-curtains{display:flex;flex-direction:column;gap:8px}
-  .vt-plan-curtain2{border:1px solid var(--line);border-radius:8px;overflow:hidden}
-  .vt-plan-curhead{width:100%;text-align:left;border:0;background:#EEF2F6;color:var(--ink);padding:8px 10px;cursor:pointer;font-weight:700}
-  .vt-plan-act{display:grid;grid-template-columns:90px 1fr 1fr auto;gap:8px;align-items:center;border-bottom:1px dashed var(--line);padding:5px 0;font-size:12px}
-  .vt-plan-fecha{font-weight:800;color:var(--brand)}
-  @media(max-width:800px){.vt-plan-resumen{grid-template-columns:repeat(2,1fr)}.vt-plan-act{grid-template-columns:1fr auto}}
+  .vt-plan-alta{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) auto;align-items:end}
+  .vt-plan-alta label{margin:0}.vt-plan-alta input,.vt-plan-alta select{width:100%;min-width:0}
+  .vt-key-fichas{display:grid;gap:8px;margin-top:12px}
+  .vt-key-ficha{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .vt-key-ficha summary{display:flex;gap:12px;align-items:center;padding:10px 12px;cursor:pointer;background:#F1F7F4;overflow-wrap:anywhere;list-style:none}
+  .vt-key-ficha summary::-webkit-details-marker{display:none}
+  .vt-key-ficha summary::before{content:'▸';color:var(--brand)}
+  .vt-key-ficha[open]>summary::before{content:'▾'}
+  .vt-key-ficha summary:focus-visible{outline-offset:-3px}
+  .vt-key-ficha summary small{display:block;color:var(--muted);margin-top:3px}
+  .vt-key-cifras{margin-left:auto;text-align:right;flex-shrink:0}
+  .vt-key-cuerpo{padding:12px;border-top:1px solid var(--line)}
+  .vt-key-cuerpo h4{margin:14px 0 6px}
+  .vt-key-datos,.vt-key-actividad{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px 12px;align-items:start}
+  .vt-key-descripcion{grid-column:1/-1}
+  .vt-key-datos textarea,.vt-key-actividad textarea{min-height:64px;resize:vertical}
+  .vt-key-actividades{list-style:none;padding:0;margin:0 0 12px}
+  .vt-key-actividades li{display:grid;grid-template-columns:90px minmax(0,1fr) minmax(0,2fr);gap:8px;padding:6px 0;border-bottom:1px dashed var(--line);overflow-wrap:anywhere}
+  .vt-key-actividades time{color:var(--brand);font-weight:700}
+  .vt-plan .vt-err:empty{display:none}
+  .vt-key-historial summary{font-weight:700;cursor:pointer}
+  @media(max-width:620px){.vt-plan-alta,.vt-key-datos,.vt-key-actividad{grid-template-columns:1fr}.vt-key-actividades li{grid-template-columns:90px 1fr}.vt-key-actividades li span{grid-column:1/-1}}
 </style>
 </head>
 <body>

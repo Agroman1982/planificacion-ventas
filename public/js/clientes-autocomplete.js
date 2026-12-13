@@ -107,15 +107,16 @@
       .then(function (d) {
         lista = (d && (d.clientes || d.shared)) || [];
         cargando = null;
-        instancias.forEach(function (f) { try { f(); } catch (e) {} });
+        instancias = instancias.filter(function (f) { try { return f(); } catch (e) { return false; } });
         return lista;
       })
       .catch(function () { cargando = null; return lista; });
     return cargando;
   }
 
-  function adjuntar(input) {
+  function adjuntar(input, config) {
     if (!input || input.getAttribute('data-ac-clientes')) return;
+    var soloCatalogo = config && config.soloCatalogo;
     ponerEstilos();
     input.setAttribute('data-ac-clientes', '1');
     input.setAttribute('autocomplete', 'off');
@@ -133,6 +134,7 @@
     function actualizarHint(modo, n) {
       var val = normalizar(input.value);
       hint.classList.add('hide'); hint.classList.remove('info');
+      if (soloCatalogo) return;
       if (!val) return;
       if (!lista.length) {
         hint.textContent = 'Cargando listado de clientes…';
@@ -147,6 +149,7 @@
     function pintar() {
       var q = input.value, toks = tokens(q);
       var op = opciones(q, 80), res = op.items;
+      if (soloCatalogo) op.nuevo = '';
       var total = totalCoincidencias(q);
       actuales = res.slice(); activo = -1; menu.innerHTML = '';
       if (!res.length && !op.nuevo) {
@@ -209,7 +212,9 @@
       setTimeout(function () { cerrar(); actualizarHint('blur'); }, 140);
     });
     instancias.push(function () {
+      if (!input.isConnected) return false;
       if (!menu.classList.contains('hide')) pintar(); else actualizarHint('blur');
+      return true;
     });
   }
 

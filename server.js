@@ -267,6 +267,7 @@ function normalizarPlan(body, ownerId, mes, anio, anterior) {
     clientes,
     ventasAdicionales: { monto: numPlan(ad.monto), nota: texto(ad.nota, 500) },
     actividades: anterior && Array.isArray(anterior.actividades) ? anterior.actividades : [],
+    paresKey: anterior && Array.isArray(anterior.paresKey) ? anterior.paresKey : [],
     createdAt: anterior ? anterior.createdAt : Date.now(),
     updatedAt: Date.now()
   };
@@ -275,7 +276,23 @@ function resumenPlan(plan) {
   const clientes = (plan.clientes || []).reduce((s, c) => s + numPlan(c.objetivo), 0);
   const adicionales = numPlan(plan.ventasAdicionales && plan.ventasAdicionales.monto);
   return { clientes, adicionales, total: clientes + adicionales, meta: numPlan(plan.metaTotal),
-    diferencia: clientes + adicionales - numPlan(plan.metaTotal) };
+    diferencia: clientes + adicionales - numPlan(plan.metaTotal),
+    ventaPlanificadaKey: (plan.paresKey || []).reduce((s, p) => s + numPlan(p.ventaPlanificada), 0) };
+}
+
+function persistirPlan(plan, anterior) {
+  const i = anterior ? planesMes.indexOf(anterior) : -1;
+  if (i < 0) planesMes.push(plan);
+  else planesMes[i] = plan;
+  if (savePlanesMes()) return true;
+  if (i < 0) planesMes.pop();
+  else planesMes[i] = anterior;
+  return false;
+}
+
+function productoKeyHabilitado(p) {
+  return !!p && p.activo !== false && p.esDiferenciado &&
+    (!planConfig.productosKey.length || planConfig.productosKey.includes(p.id));
 }
 
 // El jefe de incentivos es supervisor o admin. El coordinador NO configura,
@@ -612,7 +629,7 @@ function saveModuleData(moduleId, data) {
   const dataPath = getModuleDataPath(moduleId);
   if (!dataPath) return;
   const rowsFile = path.join(dataPath, 'rows.json');
-  writeJsonSafe(rowsFile, data);
+  return writeJsonSafe(rowsFile, data);
 }
 
 function loadModuleSchema(moduleId) {
@@ -1763,20 +1780,78 @@ const server = http.createServer(async (req, res) => {
       return sendJSON(res, 200, { plan, resumen: resumenPlan(plan) });
     }
 
+    // Las fichas nuevas conviven con el formato histórico sin reescribirlo.
+    if (pathname === '/api/plan-mes/pares-key' && method === 'POST') {
+      const body = await readBody(req);
+      const mes = Number(body.mes), anio = Number(body.anio);
+      if (!Number.isInteger(mes) || mes < 1 || mes > 12 || !Number.isInteger(anio) || anio < 2000 || anio > 9999) {
+        return sendJSON(res, 400, { error: 'Periodo inválido' });
+      }
+      const ownerId = texto(body.ownerId, 60) || me.id;
+      if (!puedeEditarPlanPara(me, ownerId)) return sendJSON(res, 403, { error: 'No tienes permiso para editar este plan' });
+      if (!globalDb.users.some(u => u.id === ownerId && ROLES_VENDEDOR.includes(u.role))) {
+        return sendJSON(res, 400, { error: 'Elige un representante' });
+      }
+      const producto = productoPorId(texto(body.productoId, 60));
+      if (!productoKeyHabilitado(producto)) return sendJSON(res, 400, { error: 'Elige un Key Product habilitado' });
+      const buscado = normalizarCliente(texto(body.cliente, 200));
+      const cliente = buscado && clientesDelCatalogo().find(c => normalizarCliente(c) === buscado);
+      if (!cliente) return sendJSON(res, 400, { error: 'Selecciona un cliente del listado maestro' });
+      const anterior = planPara(ownerId, mes, anio);
+      const plan = anterior || normalizarPlan({}, ownerId, mes, anio, null);
+      const pares = plan.paresKey || [];
+      if (pares.some(p => p.productoId === producto.id && normalizarCliente(p.cliente) === buscado)) {
+        return sendJSON(res, 409, { error: 'Ese producto ya tiene un plan con ese cliente en este mes' });
+      }
+      const par = { id: uidPlan('key'), productoId: producto.id, producto: producto.nombre, cliente,
+        ventaPlanificada: 0, comentarioSupervisor: '' };
+      const nuevo = Object.assign({}, plan, { paresKey: pares.concat(par), updatedAt: Date.now() });
+      if (!persistirPlan(nuevo, anterior)) return sendJSON(res, 500, { error: 'No se pudo guardar la ficha' });
+      return sendJSON(res, 201, { plan: nuevo, par });
+    }
+
+    const planParMatch = pathname.match(/^\/api\/plan-mes\/([^/]+)\/pares-key\/([^/]+)$/);
+    if (planParMatch && method === 'PATCH') {
+      const body = await readBody(req);
+      const plan = planesMes.find(p => p.id === planParMatch[1]);
+      if (!plan) return sendJSON(res, 404, { error: 'Plan no encontrado' });
+      if (!puedeEditarPlanPara(me, plan.ownerId)) return sendJSON(res, 403, { error: 'No tienes permiso sobre este plan' });
+      const anterior = (plan.paresKey || []).find(p => p.id === planParMatch[2]);
+      if (!anterior) return sendJSON(res, 404, { error: 'Ficha no encontrada' });
+      const par = Object.assign({}, anterior);
+      if (body.ventaPlanificada !== undefined) {
+        if (typeof body.ventaPlanificada !== 'number' || !Number.isFinite(body.ventaPlanificada) ||
+            body.ventaPlanificada < 0 || body.ventaPlanificada >= 1e12) {
+          return sendJSON(res, 400, { error: 'Ingresa una venta planificada válida en US$' });
+        }
+        par.ventaPlanificada = Number(body.ventaPlanificada.toFixed(2));
+      }
+      if (body.comentarioSupervisor !== undefined) {
+        if (!esJefeIncentivos(me)) return sendJSON(res, 403, { error: 'Solo el supervisor o administrador puede editar este comentario' });
+        par.comentarioSupervisor = texto(body.comentarioSupervisor, 1000);
+      }
+      const nuevo = Object.assign({}, plan, { paresKey: plan.paresKey.map(p => p === anterior ? par : p), updatedAt: Date.now() });
+      if (!persistirPlan(nuevo, plan)) return sendJSON(res, 500, { error: 'No se pudo guardar la ficha' });
+      return sendJSON(res, 200, { plan: nuevo, par });
+    }
+
     // Actividades del plan: se crean como filas reales de Ventas con etiqueta.
     const planActividadMatch = pathname.match(/^\/api\/plan-mes\/([^/]+)\/actividades$/);
     if (planActividadMatch && method === 'POST') {
+      const body = await readBody(req);
       const plan = planesMes.find(p => p.id === planActividadMatch[1]);
       if (!plan) return sendJSON(res, 404, { error: 'Plan no encontrado' });
       if (!puedeEditarPlanPara(me, plan.ownerId)) return sendJSON(res, 403, { error: 'No tienes permiso sobre este plan' });
-      const body = await readBody(req);
-      const categoria = body.categoria === 'key' ? 'key' : 'sellout';
-      const fecha = texto(body.fecha, 10);
+      const par = (plan.paresKey || []).find(p => p.id === body.parId);
+      if (body.parId !== undefined && !par) return sendJSON(res, 404, { error: 'Ficha no encontrada' });
+      const categoria = par || body.categoria === 'key' ? 'key' : 'sellout';
+      const fecha = texto(body.fecha, 20);
       const prefijo = plan.anio + '-' + String(plan.mes).padStart(2, '0') + '-';
-      if (!fechaValida(fecha) || fecha.slice(0, 8) !== prefijo) {
+      const dia = Number(fecha.slice(8));
+      if (!fechaValida(fecha) || fecha.slice(0, 8) !== prefijo || dia < 1 || dia > new Date(Date.UTC(plan.anio, plan.mes, 0)).getUTCDate()) {
         return sendJSON(res, 400, { error: 'La fecha debe estar dentro del mes del plan' });
       }
-      const cliente = texto(body.cliente, 200);
+      const cliente = par ? par.cliente : texto(body.cliente, 200);
       if (!cliente) return sendJSON(res, 400, { error: 'Falta el cliente' });
       const tipo = texto(body.tipo, 120);
       const schema = loadModuleSchema('ventas');
@@ -1791,22 +1866,26 @@ const server = http.createServer(async (req, res) => {
         return sendJSON(res, 400, { error: categoria === 'key'
           ? 'Ese tipo de actividad KEY no está configurado' : 'Ese tipo de actividad no existe' });
       }
-      const producto = productoPorId(texto(body.productoId, 60));
+      const producto = par ? { id: par.productoId, nombre: par.producto } : productoPorId(texto(body.productoId, 60));
       if (!producto) return sendJSON(res, 400, { error: 'Elige un producto del catálogo' });
       if (categoria === 'sellout' && producto.esDiferenciado) {
         return sendJSON(res, 400, { error: 'Sell-out genéricos solo admite productos genéricos' });
       }
-      if (categoria === 'key') {
+      if (!par && categoria === 'key') {
         const keys = (Array.isArray(plan.keyProductos) ? plan.keyProductos : []).map(k => k && k.productoId);
         if (keys.indexOf(producto.id) < 0) {
           return sendJSON(res, 400, { error: 'El producto KEY debe ser uno de los elegidos para este mes' });
         }
       }
-      const descripcion = texto(body.descripcion, 500) || tipo;
+      const descripcion = texto(body.descripcion, 500);
+      if (par && !descripcion) return sendJSON(res, 400, { error: 'Describe la actividad' });
+      const trabajo = descripcion || tipo;
+      // El monto de una ficha es mensual; no se replica en cada fila del calendario.
+      const monto = par ? 0 : numPlan(body.monto);
       const rowBody = {
         dia: fecha, ubicacion: 'Plan del mes', cliente, tipoActividad: tipo,
-        producto: producto.nombre, trabajo: descripcion, estado: 'En curso',
-        ventaConcretar: numPlan(body.monto), ownerId: plan.ownerId,
+        producto: producto.nombre, trabajo, estado: 'En curso',
+        ventaConcretar: monto, ownerId: plan.ownerId,
         origenPlan: plan.id, planCategoria: categoria, planTipo: tipo
       };
       const clean = cleanRowInput(rowBody, schema, plan.ownerId, false);
@@ -1816,18 +1895,21 @@ const server = http.createServer(async (req, res) => {
       const row = Object.assign({ id: uid('r'), createdAt: Date.now(), updatedAt: Date.now() }, clean);
       const moduleData = loadModuleData('ventas');
       moduleData.rows = moduleData.rows || [];
-      moduleData.rows.push(row);
-      saveModuleData('ventas', moduleData);
       const actividad = {
-        id: uidPlan('act'), rowId: row.id, categoria, tipo,
+        id: uidPlan('act'), rowId: row.id, categoria, tipo, cliente,
         productoId: producto.id, producto: producto.nombre,
-        fecha, descripcion, monto: numPlan(body.monto), createdAt: Date.now()
+        fecha, descripcion: trabajo, monto, createdAt: Date.now()
       };
-      plan.actividades = plan.actividades || [];
-      plan.actividades.push(actividad);
-      plan.updatedAt = Date.now();
-      savePlanesMes();
-      return sendJSON(res, 201, { actividad, row });
+      if (par) actividad.parId = par.id;
+      const nuevo = Object.assign({}, plan, { actividades: (plan.actividades || []).concat(actividad), updatedAt: Date.now() });
+      if (!saveModuleData('ventas', Object.assign({}, moduleData, { rows: moduleData.rows.concat(row) }))) {
+        return sendJSON(res, 500, { error: 'No se pudo guardar la actividad en el calendario' });
+      }
+      if (!persistirPlan(nuevo, plan)) {
+        saveModuleData('ventas', moduleData);
+        return sendJSON(res, 500, { error: 'No se pudo guardar la actividad en el plan' });
+      }
+      return sendJSON(res, 201, { actividad, row, plan: nuevo });
     }
 
     const planActividadDeleteMatch = pathname.match(/^\/api\/plan-mes\/([^/]+)\/actividades\/([^/]+)$/);
@@ -1838,14 +1920,19 @@ const server = http.createServer(async (req, res) => {
       const actId = planActividadDeleteMatch[2];
       const act = (plan.actividades || []).find(a => a.id === actId || a.rowId === actId);
       if (!act) return sendJSON(res, 404, { error: 'Actividad no encontrada' });
-      plan.actividades = plan.actividades.filter(a => a !== act);
-      plan.updatedAt = Date.now();
-      savePlanesMes();
       const moduleData = loadModuleData('ventas');
-      const antes = (moduleData.rows || []).length;
-      moduleData.rows = (moduleData.rows || []).filter(r => !(r.id === act.rowId && r.origenPlan === plan.id));
-      if (moduleData.rows.length !== antes) saveModuleData('ventas', moduleData);
-      return sendJSON(res, 200, { ok: true });
+      const filas = moduleData.rows || [];
+      const quedan = filas.filter(r => !(r.id === act.rowId && r.origenPlan === plan.id));
+      const cambia = quedan.length !== filas.length;
+      if (cambia && !saveModuleData('ventas', Object.assign({}, moduleData, { rows: quedan }))) {
+        return sendJSON(res, 500, { error: 'No se pudo retirar la actividad del calendario' });
+      }
+      const nuevo = Object.assign({}, plan, { actividades: plan.actividades.filter(a => a !== act), updatedAt: Date.now() });
+      if (!persistirPlan(nuevo, plan)) {
+        if (cambia) saveModuleData('ventas', moduleData);
+        return sendJSON(res, 500, { error: 'No se pudo retirar la actividad del plan' });
+      }
+      return sendJSON(res, 200, { ok: true, actividad: act, plan: nuevo });
     }
 
     const planDeleteMatch = pathname.match(/^\/api\/plan-mes\/([^/]+)$/);
