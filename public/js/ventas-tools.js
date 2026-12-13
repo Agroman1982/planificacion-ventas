@@ -353,7 +353,7 @@
         var g = st.pGoals[x.id] || 0, r = realizado[x.id] || 0;
         var yo = x.id === u.id;
         var cls = (yo ? 'vt-mtop-yo' : '') + (st.fOwner === x.id ? ' vt-mtop-sel' : '');
-        return '<tr data-uid="' + esc(x.id) + '" class="' + cls + '" title="Click para filtrar la vista por ' + esc(x.name) + '">' +
+        return '<tr data-uid="' + esc(x.id) + '" class="' + cls + '" title="Click para abrir el calendario de ' + esc(x.name) + '">' +
           '<td>' + esc(x.name) + (yo ? ' <b>(yo)</b>' : '') +
             '<div class="vt-mtop-nota" style="margin:0">' + esc(ROLE_LABEL[x.role] || x.role) + ' · ' + (acts[x.id] || 0) + ' activ.</div></td>' +
           '<td class="r">' + money(g) + '</td>' +
@@ -370,7 +370,7 @@
         '<td class="r">' + porcentaje(tReal, tMeta) + '</td></tr>' +
         '</tbody></table></div>' +
         '<div class="vt-mtop-nota">Avance del equipo. ' + (sinMeta ? sinMeta + ' sin meta asignada en este periodo. ' : '') +
-        'Click en un vendedor para filtrar la vista.</div>';
+        'Click en un vendedor para abrir su calendario.</div>';
     } else {
       html += '<div class="vt-mtop-nota">' + (soyVendedor
         ? 'Solo ves tus propias ventas. La venta realizada se suma de las actividades del periodo.'
@@ -382,11 +382,14 @@
     body.querySelectorAll('[data-uid]').forEach(function (tr) {
       tr.onclick = function () {
         var id = tr.getAttribute('data-uid');
-        st.fOwner = (st.fOwner === id) ? '' : id;
-        var sel = $('vtFOwner'); if (sel) sel.value = st.fOwner;
-        var calSel = $('vtCalOwner'); if (calSel) calSel.value = st.fOwner;
-        pintarPanelMetas();   // refleja la fila seleccionada
-        RB.render();          // aplica el filtro a Calendario / Lista / Resumen
+        st.fOwner = id;
+        var sel = $('vtFOwner'); if (sel) sel.value = id;
+        // El periodo del calendario acompaña al mes que se esta consultando
+        // en el panel de metas; en TOTAL se conserva el mes visible actual.
+        if (st.pMes > 0) { st.calY = st.pAnio; st.calM = st.pMes - 1; }
+        accion('calendario');
+        var nav = document.querySelector('#viewContainer .vt-nav');
+        if (nav) nav.scrollIntoView({ behavior: 'smooth', block: 'start' });
       };
     });
     aplicarAperturaPanel();
@@ -404,6 +407,10 @@
       var el = $(p[0]); if (el) el.classList.toggle('hide', !p[1]);
     });
     var asignar = $('vtTodoAsignar'); if (asignar) asignar.classList.toggle('hide', !jefe);
+    // Supervisor/admin trabajan desde Metas y el selector del calendario;
+    // los filtros secundarios quedan en el DOM pero fuera de su interfaz.
+    var filtros = document.querySelector('#vtToolbar .vt-filtros');
+    if (filtros) filtros.classList.toggle('hide', u.role === 'admin' || u.role === 'supervisor');
     var fw = $('vtFOwnerWrap'); if (fw) fw.classList.toggle('hide', !jefe);
     var sel = $('vtFOwner');
     if (sel && jefe) {

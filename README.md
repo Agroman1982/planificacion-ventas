@@ -63,10 +63,12 @@ En `/` y `/app`, arriba de la barra de herramientas de Ventas se muestra:
 - Tabla **Vendedor / Meta / Realizado / Falta / %** con total del equipo y una
   mini barra por representante. **Sólo aparecen vendedores** (`retail`, `kam`,
   `promotor`): los jefes no se listan ni se cuentan en el Total. Un clic en un
-  vendedor aplica el filtro a Calendario, Lista y Resumen.
+  vendedor abre el **Calendario**, selecciona su nombre, muestra solo sus
+  actividades y desplaza la pantalla hasta esa vista.
 - En la cabecera del **Calendario** se eligen el **Vendedor (equipo)** y el
   **mes** desde listas desplegables; se conservan «Anterior», «Hoy» y
-  «Siguiente».
+  «Siguiente». Para supervisor/admin quedan ocultos los filtros secundarios de
+  semana, estado y origen; sus controles se conservan internamente.
 - Pestañas **TOTAL** (suma anual) + Ene…Dic, selector de año y botón para plegar
   el panel (la preferencia se recuerda en el navegador).
 
