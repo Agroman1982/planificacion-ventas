@@ -115,6 +115,11 @@ el catálogo de **Key Products** vive ahora dentro del **Gestor de parámetros**
   tipo configurable en el Gestor y descripción. Se crean como filas reales de
   Ventas con la etiqueta **P · Plan del mes** y el producto y cliente de la ficha.
   El monto mensual se guarda una sola vez en la ficha, no en cada actividad.
+- Al desplegar una ficha editable, **Eliminar plan** pide confirmación e identifica
+  el producto y el cliente. Al confirmar, se borran solo esa ficha y sus actividades
+  vinculadas del Calendario, incluso si ya fueron reportadas. No se eliminan otras
+  fichas, actividades manuales ni registros históricos. El representante puede
+  eliminar sus fichas; supervisor/admin, las de su alcance. Coordinación solo consulta.
 - «Plan anterior · solo consulta» mantiene visibles los datos históricos cuando
   existen. El cambio de interfaz no borra sus registros del calendario.
 

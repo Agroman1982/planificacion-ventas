@@ -1834,6 +1834,40 @@ const server = http.createServer(async (req, res) => {
       if (!persistirPlan(nuevo, plan)) return sendJSON(res, 500, { error: 'No se pudo guardar la ficha' });
       return sendJSON(res, 200, { plan: nuevo, par });
     }
+    if (planParMatch && method === 'DELETE') {
+      const plan = planesMes.find(p => p.id === planParMatch[1]);
+      if (!plan) return sendJSON(res, 404, { error: 'Plan no encontrado' });
+      if (!puedeEditarPlanPara(me, plan.ownerId)) return sendJSON(res, 403, { error: 'No tienes permiso sobre este plan' });
+      const par = (plan.paresKey || []).find(p => p.id === planParMatch[2]);
+      if (!par) return sendJSON(res, 404, { error: 'Ficha no encontrada' });
+
+      const actividades = [], idsFilas = new Set();
+      for (const act of plan.actividades || []) {
+        if (act.parId === par.id) {
+          if (act.rowId) idsFilas.add(act.rowId);
+        } else actividades.push(act);
+      }
+      // No retirar filas que sigan vinculadas a otra actividad del mismo plan.
+      for (const act of actividades) idsFilas.delete(act.rowId);
+      const moduleData = idsFilas.size ? loadModuleData('ventas') : null;
+      const filas = (moduleData && moduleData.rows) || [];
+      const quedan = filas.filter(r => !(idsFilas.has(r.id) && r.origenPlan === plan.id && r.ownerId === plan.ownerId));
+      const filasEliminadas = filas.length - quedan.length;
+      if (filasEliminadas && !saveModuleData('ventas', Object.assign({}, moduleData, { rows: quedan }))) {
+        return sendJSON(res, 500, { error: 'No se pudieron retirar las actividades del calendario' });
+      }
+      const nuevo = Object.assign({}, plan, {
+        paresKey: plan.paresKey.filter(p => p.id !== par.id), actividades, updatedAt: Date.now()
+      });
+      if (!persistirPlan(nuevo, plan)) {
+        if (filasEliminadas && !saveModuleData('ventas', moduleData)) {
+          console.error('No se pudieron restablecer las filas de la ficha', par.id);
+          return sendJSON(res, 500, { error: 'No se pudo completar la eliminación ni restaurar el calendario. Avisa al administrador.' });
+        }
+        return sendJSON(res, 500, { error: 'No se pudo eliminar el plan Sell-out' });
+      }
+      return sendJSON(res, 200, { ok: true, plan: nuevo, filasEliminadas });
+    }
 
     // Actividades del plan: se crean como filas reales de Ventas con etiqueta.
     const planActividadMatch = pathname.match(/^\/api\/plan-mes\/([^/]+)\/actividades$/);

@@ -2070,19 +2070,20 @@
     st.plan.guardando = true;
     boton.disabled = true;
     aviso.textContent = '';
+    var fallo = metodo === 'DELETE' ? 'No se pudo eliminar el plan.' : 'No se pudo guardar.';
     return api(metodo, ruta, body).then(function (r) {
-      if (!r.ok) { aviso.textContent = (r.data && r.data.error) || 'No se pudo guardar.'; return; }
+      if (!r.ok) { aviso.textContent = (r.data && r.data.error) || fallo; return; }
       var p = r.data.plan;
+      if ((r.data.actividad || r.data.filasEliminadas) && RB.module() === 'ventas') {
+        if (st.vista === 'planMes') st.plan.refrescarFilas = true; else RB.loadRows();
+      }
       if (consulta === st.plan.solicitud) {
         st.plan.planes = st.plan.planes.filter(function (x) { return x.ownerId !== p.ownerId; }).concat(p);
         sincronizarDraft();
         exito(r.data);
       }
-      if (r.data.actividad && RB.module() === 'ventas') {
-        if (st.vista === 'planMes') st.plan.refrescarFilas = true; else RB.loadRows();
-      }
     }).catch(function () {
-      aviso.textContent = 'No se pudo completar el guardado. Revisa la conexión.';
+      aviso.textContent = fallo + ' Revisa la conexión.';
     }).finally(function () {
       st.plan.guardando = false;
       boton.disabled = false;
@@ -2188,7 +2189,9 @@
         '<label>Fecha<input name="fecha" type="date" min="' + prefijo + '01" max="' + prefijo + maxDia + '" required></label>' +
         '<label>Tipo de actividad<select name="tipo" required><option value="">Seleccionar tipo</option>' + tipos + '</select></label>' +
         '<label class="vt-key-descripcion">Descripción de la actividad<textarea name="descripcion" maxlength="500" required></textarea></label>' +
-        '<div class="vt-key-descripcion"><button type="submit" class="ghost small">Agregar actividad</button><p class="vt-err" role="status"></p></div></form>' : '') +
+        '<div class="vt-key-descripcion"><button type="submit" class="ghost small">Agregar actividad</button><p class="vt-err" role="status"></p></div></form>' +
+        '<form class="vt-key-eliminar" data-plan-eliminar><button type="submit" class="ghost small">Eliminar plan</button>' +
+        '<p class="vt-err" role="status"></p></form>' : '') +
       '</div></details>';
   }
   function historialPlanHtml(d) {
@@ -2352,6 +2355,30 @@
           ficha.querySelector('[data-par-cantidad]').textContent = acts.length + ' actividades';
         }
         toast('Actividad agregada al calendario.');
+      });
+    };
+    var eliminar = ficha.querySelector('[data-plan-eliminar]');
+    eliminar.onsubmit = function (e) {
+      e.preventDefault();
+      if (st.plan.guardando) return;
+      var par = (st.plan.draft.paresKey || []).find(function (p) { return p.id === parId; });
+      if (!par) return;
+      if (!window.confirm('¿Eliminar el plan Sell-out de «' + par.producto + '» para «' + par.cliente + '»?\n\n' +
+          'También se eliminarán todas sus actividades del Calendario, incluso las ya reportadas. Esta acción no se puede deshacer.')) return;
+      enviarPlan(eliminar, 'DELETE', ruta + '/pares-key/' + encodeURIComponent(parId), null, function (data) {
+        st.plan.abiertos.delete(parId);
+        if (ficha.isConnected) {
+          var lista = ficha.parentElement;
+          ficha.remove();
+          var siguiente = lista.querySelector('summary');
+          if (!siguiente) {
+            lista.innerHTML = '<p class="muted">Todavía no hay planes Sell-out para este mes.</p>';
+            siguiente = $('vtPlanKeyNuevo');
+          }
+          $('vtPlanTotalKey').textContent = money(totalKey(data.plan.paresKey));
+          if (siguiente) siguiente.focus();
+        }
+        toast('Plan Sell-out eliminado.');
       });
     };
   }
