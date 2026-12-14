@@ -71,8 +71,10 @@
   .cal-mday.today.weekend{background:#EBF6F0}
   .cal-mday .dnum{font-weight:700;font-size:11px;color:var(--muted)}
   .cal-mday.today .dnum{color:var(--brand)}
-  .cal-chip{display:block;padding:2px 6px;border-radius:6px;font-size:10px;color:#fff;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+  .cal-chip{display:block;position:relative;padding:2px 16px 2px 6px;border-radius:6px;font-size:10px;color:#fff;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
   .cal-chip:hover{opacity:.85}
+  .cal-note-corner{position:absolute;top:1px;right:2px;display:inline-flex;align-items:center;justify-content:center;width:12px;height:12px;border-radius:50%;background:#fff;border:1px solid #dc2626;color:#dc2626;font-size:10px;font-weight:900;line-height:1;box-shadow:0 0 1px #fff}
+  .cal-mark.supervisor-note{background:#fee2e2;border:1px solid #ef4444;border-radius:50%;color:#b91c1c;font-size:10px}
   .cal-legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:11px;color:var(--muted)}
   .cronograma .card,div.card.cronograma{background:#fff;color:#0F172A}
   .crono-panel{animation:cronoApertura .18s ease}
@@ -150,6 +152,11 @@
   .vt-res-ok{background:#16A34A!important;color:#fff!important}
   .vt-res-no{background:#DC2626!important;color:#fff!important}
   .vt-res-activo{outline:3px solid var(--bg);outline-offset:2px}
+  .vt-supervisor-obs{border:1px solid var(--line);border-left:4px solid #DC2626;border-radius:8px;padding:10px;margin-top:12px;background:#fff}
+  .vt-supervisor-obs label{display:block;font-weight:700;margin-bottom:5px}
+  .vt-supervisor-obs textarea{width:100%;min-height:74px;resize:vertical}
+  .vt-supervisor-obs-actions{display:flex;align-items:center;gap:10px;margin-top:6px}
+  .vt-supervisor-obs-status{font-size:12px;color:var(--muted)}
   .vt-res-aviso{font-size:12px;color:var(--muted);margin-bottom:10px}
   .vt-res-err{font-size:13px;min-height:18px;margin-top:8px;color:var(--bad)}
   /* Panel superior de metas: meta propia + ventas del personal a cargo */
@@ -1020,6 +1027,61 @@
     };
   }
 
+  function renderObservacionSupervisor(row, container){
+    var editor=document.createElement('div');
+    editor.className='vt-supervisor-obs';
+    var label=document.createElement('label');
+    label.textContent='Observaciones del Supervisor';
+    var textarea=document.createElement('textarea');
+    var puedeEscribir=!!me&&(me.role==='admin'||me.role==='supervisor');
+    textarea.value=row.observacionesSupervisor||'';
+    textarea.maxLength=1000;
+    textarea.readOnly=!puedeEscribir;
+    textarea.setAttribute('aria-label','Observaciones del Supervisor');
+    textarea.placeholder=puedeEscribir?'Escribe instrucciones para el representante':'Sin observaciones del supervisor';
+    editor.appendChild(label);
+    editor.appendChild(textarea);
+    if(puedeEscribir){
+      var actions=document.createElement('div');
+      actions.className='vt-supervisor-obs-actions';
+      var save=document.createElement('button');
+      save.type='button';
+      save.className='small';
+      save.textContent='Guardar observación';
+      var status=document.createElement('span');
+      status.className='vt-supervisor-obs-status';
+      status.setAttribute('role','status');
+      save.onclick=function(){
+        save.disabled=true;
+        status.textContent='Guardando...';
+        api('PATCH','/api/modules/ventas/rows/'+encodeURIComponent(row.id)+'/observaciones-supervisor',
+          {observacionesSupervisor:textarea.value}).then(function(res){
+          if(!res.ok){
+            status.textContent=(res.data&&res.data.error)||'No se pudo guardar la observación.';
+            save.disabled=false;
+            return;
+          }
+          var updated=res.data.row;
+          var idx=rows.findIndex(function(r){return r.id===updated.id;});
+          if(idx>=0) rows[idx]=updated;
+          row=updated;
+          textarea.value=updated.observacionesSupervisor||'';
+          status.textContent='Guardado.';
+          save.disabled=false;
+          renderCurrentView();
+          toast('Observación del supervisor guardada.');
+        }).catch(function(){
+          status.textContent='No se pudo completar el guardado. Revisa la conexión.';
+          save.disabled=false;
+        });
+      };
+      actions.appendChild(save);
+      actions.appendChild(status);
+      editor.appendChild(actions);
+    }
+    container.appendChild(editor);
+  }
+
   function openDetail(rowId){
     var row=rows.find(function(r){ return r.id===rowId; });
     if(!row) return;
@@ -1103,10 +1165,13 @@
       div.appendChild(label);
       div.appendChild(value);
       content.appendChild(div);
+      // Mantener el comentario del supervisor junto al campo de observaciones
+      // en el detalle, sin reutilizar ni pisar la nota original del rep.
+      if(currentModule==='ventas'&&field.name==='observaciones') renderObservacionSupervisor(row,content);
     });
 
-    // Ventas YA NO muestra Editar/Eliminar: el detalle es para registrar
-    // el resultado de la actividad y la venta realmente lograda.
+    // Ventas: se conservan las observaciones del representante y se agrega un
+    // campo independiente para instrucciones del supervisor.
     if(currentModule==='ventas'){
       $('detailActions').style.display='none';
       $('vtResultPanel').classList.remove('hide');

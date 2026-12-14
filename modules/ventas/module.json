@@ -75,11 +75,22 @@
       },
       {
         "name": "observaciones",
-        "label": "Observaciones",
+        "label": "Observaciones del representante",
         "type": "textarea",
         "required": false,
         "width": 200,
         "order": 9
+      },
+      {
+        "name": "observacionesSupervisor",
+        "label": "Observaciones del Supervisor",
+        "type": "textarea",
+        "required": false,
+        "maxLength": 1000,
+        "hiddenInForm": true,
+        "default": "",
+        "width": 250,
+        "order": 17
       },
       {
         "name": "resultado",

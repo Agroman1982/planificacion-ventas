@@ -41,7 +41,7 @@ Esto cubre "agregar, retirar o renombrar vendedores" sin tocar código.
 Representante (automático), Semana, Día, Ubicación, Cliente, **Tipo de Actividad**,
 Producto a promocionar, **Descripcion de la actividad** (antes «Trabajo a realizar»),
 Venta a concretar (US$), Estado (En curso / Realizado / No realizado),
-Venta realizada (US$), Observaciones. El **Tipo de Actividad** es una lista
+Venta realizada (US$), Observaciones del representante. En el detalle, el supervisor y el administrador pueden agregar **Observaciones del Supervisor** a las actividades de su alcance; el representante las consulta y el calendario muestra un signo rojo `!` cuando hay una instrucción. Este campo es independiente y no reemplaza las observaciones anteriores del representante. El **Tipo de Actividad** es una lista
 desplegable con 16 opciones en orden alfabético, con «Otros» al final (Charla técnica,
 Cierre de venta, Cobranza, Día de campo, Evaluación de ensayo, Negociación de venta,
 Presentación de la línea Rainbow, Promoción en mostrador, Recojo de documentación,

@@ -1642,11 +1642,15 @@
           ? '<span class="cal-mark money" title="Venta programada: ' + esc(money(programada)) + '">$</span>' : '';
         var planChip = r.origenPlan
           ? '<span class="cal-mark plan" title="Creada desde Plan del mes">P</span>' : '';
+        var tieneObsSupervisor = !!String(r.observacionesSupervisor || '').trim();
+        var marcaObsSupervisor = tieneObsSupervisor
+          ? '<span class="cal-note-corner" title="Tiene observaciones del supervisor" aria-label="Tiene observaciones del supervisor">!</span>' : '';
         var tip = (porVendedor ? (on[r.ownerId] || '') + ' — ' : '') + (r.cliente || '') + ' · ' + (r.estado || 'En curso') +
           (programada > 0 ? ' · Venta programada: ' + money(programada) : '') +
-          (r.origenPlan ? ' · Plan del mes' : '');
+          (r.origenPlan ? ' · Plan del mes' : '') +
+          (tieneObsSupervisor ? ' · Tiene observaciones del supervisor' : '');
         html += '<span class="cal-chip" data-row="' + esc(r.id) + '" title="' + esc(tip) + '" style="background:' + color + ';color:' + tinta(color) + '">' +
-          marca + dolar + planChip + esc(r.cliente || r.trabajo || 'Actividad') + '</span>';
+          marca + dolar + planChip + esc(r.cliente || r.trabajo || 'Actividad') + marcaObsSupervisor + '</span>';
       });
       if (delDia.length > 8) html += '<span class="muted">+' + (delDia.length - 8) + ' más</span>';
       html += '</div>';
@@ -1671,6 +1675,7 @@
         esc(MESES[st.calM]) + ' por ' + esc(money(totalOportunidades)) + '</b>' : ' (US$)') +
       '</span>' +
       '<span><span class="cal-mark plan">P</span> Plan del mes</span>' +
+      '<span><span class="cal-mark supervisor-note">!</span> Observación del supervisor</span>' +
       '</div></div>';
     container.innerHTML = html;
 

@@ -1309,6 +1309,9 @@ const server = http.createServer(async (req, res) => {
       }
       
       const c = cleanRowInput(body, schema, ownerId, me.role === 'admin');
+      // Las observaciones del supervisor se agregan solo desde su endpoint
+      // dedicado; una fila nueva siempre comienza sin comentario.
+      if (moduleId === 'ventas') c.observacionesSupervisor = '';
       const now = Date.now();
       const row = Object.assign({ id: uid('r'), createdAt: now, updatedAt: now }, c);
       
@@ -1318,6 +1321,30 @@ const server = http.createServer(async (req, res) => {
       saveModuleData(moduleId, moduleData);
       
       return sendJSON(res, 201, { row });
+    }
+
+    const supervisorObsMatch = pathname.match(/^\/api\/modules\/ventas\/rows\/([^/]+)\/observaciones-supervisor$/);
+    if (supervisorObsMatch && method === 'PATCH') {
+      if (me.role !== 'admin' && me.role !== 'supervisor') {
+        return sendJSON(res, 403, { error: 'Solo supervisor o administrador puede escribir observaciones del supervisor' });
+      }
+      const moduleData = loadModuleData('ventas');
+      const row = (moduleData.rows || []).find(r => r.id === supervisorObsMatch[1]);
+      if (!row) return sendJSON(res, 404, { error: 'Actividad no encontrada' });
+      const visibles = idsVisiblesPara(me);
+      if (visibles !== null && visibles.indexOf(row.ownerId) < 0) {
+        return sendJSON(res, 403, { error: 'No tienes permiso sobre esta actividad' });
+      }
+      const body = await readBody(req);
+      if (typeof body.observacionesSupervisor !== 'string') {
+        return sendJSON(res, 400, { error: 'La observación del supervisor debe ser texto' });
+      }
+      row.observacionesSupervisor = body.observacionesSupervisor.trim().slice(0, 1000);
+      row.updatedAt = Date.now();
+      if (!saveModuleData('ventas', moduleData)) {
+        return sendJSON(res, 500, { error: 'No se pudo guardar la observación del supervisor' });
+      }
+      return sendJSON(res, 200, { row });
     }
 
     if (rowDetailMatch && (method === 'PUT' || method === 'DELETE')) {
@@ -1363,6 +1390,9 @@ const server = http.createServer(async (req, res) => {
 
       const body = await readBody(req);
       const upd = cleanRowInput(body, schema, row.ownerId, me.role === 'admin');
+      // El comentario del supervisor solo cambia por PATCH autorizado; las
+      // actualizaciones habituales de resultado/fila nunca lo pisan.
+      if (moduleId === 'ventas') upd.observacionesSupervisor = row.observacionesSupervisor || '';
       Object.assign(row, upd, { updatedAt: Date.now() });
       saveModuleData(moduleId, moduleData);
       return sendJSON(res, 200, { row });
