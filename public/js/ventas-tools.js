@@ -1746,11 +1746,11 @@
           ? '<span class="cal-mark plan" title="Creada desde Plan del mes">P</span>' : '';
         var tieneObsSupervisor = !!String(r.observacionesSupervisor || '').trim();
         var marcaObsSupervisor = tieneObsSupervisor
-          ? '<span class="cal-note-corner" title="Tiene observaciones del supervisor" aria-label="Tiene observaciones del supervisor">!</span>' : '';
+          ? '<span class="cal-note-corner" title="Tiene observaciones del responsable" aria-label="Tiene observaciones del responsable">!</span>' : '';
         var tip = (porVendedor ? (on[r.ownerId] || '') + ' — ' : '') + (r.cliente || '') + ' · ' + (r.estado || 'En curso') +
           (programada > 0 ? ' · Venta programada: ' + money(programada) : '') +
           (r.origenPlan ? ' · Plan del mes' : '') +
-          (tieneObsSupervisor ? ' · Tiene observaciones del supervisor' : '');
+          (tieneObsSupervisor ? ' · Tiene observaciones del responsable' : '');
         html += '<span class="cal-chip" data-row="' + esc(r.id) + '" title="' + esc(tip) + '" style="background:' + color + ';color:' + tinta(color) + '">' +
           marca + dolar + planChip + esc(r.cliente || r.trabajo || 'Actividad') + marcaObsSupervisor + '</span>';
       });

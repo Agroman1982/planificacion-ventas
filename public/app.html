@@ -1052,14 +1052,14 @@
     var editor=document.createElement('div');
     editor.className='vt-supervisor-obs';
     var label=document.createElement('label');
-    label.textContent='Observaciones del Supervisor';
+    label.textContent='Observaciones del responsable';
     var textarea=document.createElement('textarea');
-    var puedeEscribir=!!me&&(me.role==='admin'||me.role==='supervisor');
+    var puedeEscribir=!!me&&((me.role==='admin'||me.role==='supervisor')||row.puedeEditarObservacionSupervisor===true);
     textarea.value=row.observacionesSupervisor||'';
     textarea.maxLength=1000;
     textarea.readOnly=!puedeEscribir;
-    textarea.setAttribute('aria-label','Observaciones del Supervisor');
-    textarea.placeholder=puedeEscribir?'Escribe instrucciones para el representante':'Sin observaciones del supervisor';
+    textarea.setAttribute('aria-label','Observaciones del responsable');
+    textarea.placeholder=puedeEscribir?'Escribe instrucciones para el representante':'Sin observaciones del responsable';
     editor.appendChild(label);
     editor.appendChild(textarea);
     if(puedeEscribir){

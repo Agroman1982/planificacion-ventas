@@ -83,7 +83,7 @@
       },
       {
         "name": "observacionesSupervisor",
-        "label": "Observaciones del Supervisor",
+        "label": "Observaciones del responsable",
         "type": "textarea",
         "required": false,
         "maxLength": 1000,

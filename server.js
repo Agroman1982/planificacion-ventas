@@ -809,6 +809,12 @@ function puedeVerFila(me, row) {
   const ids = idsVisiblesPara(me);
   return ids === null || ids.indexOf(row.ownerId) >= 0;
 }
+function puedeEscribirObservacionSupervisor(me, row) {
+  if (me.role === 'admin' || me.role === 'supervisor') return true;
+  if (me.role !== 'retail' && me.role !== 'kam') return false;
+  const promotor = globalDb.users.find(u => u.id === row.ownerId);
+  return !!promotor && promotor.role === 'promotor' && esResponsableDe(promotor, me.id);
+}
 // Acepta un id, un arreglo de ids, null o vacío. Devuelve un arreglo validado o 'INVALIDO'.
 function validarResponsable(role, entrada) {
   if (!ROLES_CON_SUPERVISOR.includes(role)) return [];
@@ -1265,9 +1271,14 @@ const server = http.createServer(async (req, res) => {
         const listado = clientesDelCatalogo(loadClientCatalog());
         const enListado = listado.length ? new Set(listado.map(normalizarCliente)) : null;
         rows = rows.map(r => {
-          if (!r.cliente) return r;
-          const potencial = enListado ? !enListado.has(normalizarCliente(r.cliente)) : false;
-          return potencial === !!r.clientePotencial ? r : Object.assign({}, r, { clientePotencial: potencial });
+          let actualizada = r;
+          if (r.cliente) {
+            const potencial = enListado ? !enListado.has(normalizarCliente(r.cliente)) : false;
+            if (potencial !== !!r.clientePotencial) actualizada = Object.assign({}, r, { clientePotencial: potencial });
+          }
+          return Object.assign({}, actualizada, {
+            puedeEditarObservacionSupervisor: puedeEscribirObservacionSupervisor(me, r)
+          });
         });
       }
       
@@ -1309,7 +1320,7 @@ const server = http.createServer(async (req, res) => {
       }
       
       const c = cleanRowInput(body, schema, ownerId, me.role === 'admin');
-      // Las observaciones del supervisor se agregan solo desde su endpoint
+      // Las observaciones del responsable se agregan solo desde su endpoint
       // dedicado; una fila nueva siempre comienza sin comentario.
       if (moduleId === 'ventas') c.observacionesSupervisor = '';
       const now = Date.now();
@@ -1325,24 +1336,29 @@ const server = http.createServer(async (req, res) => {
 
     const supervisorObsMatch = pathname.match(/^\/api\/modules\/ventas\/rows\/([^/]+)\/observaciones-supervisor$/);
     if (supervisorObsMatch && method === 'PATCH') {
-      if (me.role !== 'admin' && me.role !== 'supervisor') {
-        return sendJSON(res, 403, { error: 'Solo supervisor o administrador puede escribir observaciones del supervisor' });
-      }
+      const puedeIntentar = me.role === 'admin' || me.role === 'supervisor' || me.role === 'retail' || me.role === 'kam';
+      if (!puedeIntentar) return sendJSON(res, 403, { error: 'No tienes permiso para escribir observaciones en esta actividad' });
       const moduleData = loadModuleData('ventas');
       const row = (moduleData.rows || []).find(r => r.id === supervisorObsMatch[1]);
-      if (!row) return sendJSON(res, 404, { error: 'Actividad no encontrada' });
+      if (!row) {
+        const code = me.role === 'admin' ? 404 : 403;
+        return sendJSON(res, code, { error: code === 403 ? 'No tienes permiso para escribir observaciones en esta actividad' : 'Actividad no encontrada' });
+      }
+      if (!puedeEscribirObservacionSupervisor(me, row)) {
+        return sendJSON(res, 403, { error: 'No tienes permiso para escribir observaciones en esta actividad' });
+      }
       const visibles = idsVisiblesPara(me);
       if (visibles !== null && visibles.indexOf(row.ownerId) < 0) {
         return sendJSON(res, 403, { error: 'No tienes permiso sobre esta actividad' });
       }
       const body = await readBody(req);
       if (typeof body.observacionesSupervisor !== 'string') {
-        return sendJSON(res, 400, { error: 'La observación del supervisor debe ser texto' });
+        return sendJSON(res, 400, { error: 'La observación del responsable debe ser texto' });
       }
       row.observacionesSupervisor = body.observacionesSupervisor.trim().slice(0, 1000);
       row.updatedAt = Date.now();
       if (!saveModuleData('ventas', moduleData)) {
-        return sendJSON(res, 500, { error: 'No se pudo guardar la observación del supervisor' });
+        return sendJSON(res, 500, { error: 'No se pudo guardar la observación del responsable' });
       }
       return sendJSON(res, 200, { row });
     }
@@ -1390,7 +1406,7 @@ const server = http.createServer(async (req, res) => {
 
       const body = await readBody(req);
       const upd = cleanRowInput(body, schema, row.ownerId, me.role === 'admin');
-      // El comentario del supervisor solo cambia por PATCH autorizado; las
+      // El comentario del responsable solo cambia por PATCH autorizado; las
       // actualizaciones habituales de resultado/fila nunca lo pisan.
       if (moduleId === 'ventas') upd.observacionesSupervisor = row.observacionesSupervisor || '';
       Object.assign(row, upd, { updatedAt: Date.now() });
