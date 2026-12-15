@@ -61,11 +61,15 @@ En `/` y `/app`, arriba de la barra de herramientas de Ventas se muestra:
   los KPIs resumen a todo su equipo («Meta del equipo»), en lugar de mostrar
   «Mi meta US$ 0,00 / Sin meta asignada».
 - Tabla **Vendedor / Meta / Realizado / Falta / %** con total del equipo y una
-  mini barra por representante. **Sólo aparecen vendedores** (`retail`, `kam`,
-  `promotor`): los jefes no se listan ni se cuentan en el Total. Un clic en un
-  vendedor abre el **Calendario**, selecciona su nombre, muestra solo sus
-  actividades y desplaza la pantalla hasta esa vista. Al entrar después a **Plan
-  del mes**, se abre el plan del mismo representante y periodo.
+  mini barra por vendedor. Los vendedores (`retail`, `kam`) aparecen como filas
+  principales; los promotores vinculados se consultan desplegando la flecha junto
+  al vendedor (efecto cortina), no como integrantes paralelos del equipo. La meta
+  interna del promotor se muestra en su desglose pero no se suma a **Meta del
+  equipo**. Sus ventas sí se agregan al realizado y avance de su vendedor. Un
+  promotor sin vendedor asociado queda bajo un grupo separado para no ocultarlo.
+  Un clic en un nombre abre el **Calendario** de esa persona, selecciona su nombre,
+  muestra solo sus actividades y desplaza la pantalla hasta esa vista. Al entrar
+  después a **Plan del mes**, se abre el plan del mismo representante y periodo.
 - En la cabecera del **Calendario** se eligen el **Vendedor (equipo)** y el
   **mes** desde listas desplegables; se conservan «Anterior», «Hoy» y
   «Siguiente». Para supervisor/admin quedan ocultos los filtros secundarios de

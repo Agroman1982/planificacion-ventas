@@ -205,6 +205,27 @@
   .vt-mtop-team tr.vt-mtop-total td{font-weight:800;background:#E8F3EE;border-top:2px solid #B9C6C2}
   .vt-mtop-team tbody tr[data-uid]{cursor:pointer}
   .vt-mtop-team tbody tr[data-uid]:hover td{background:#E8F3EE}
+  .vt-mtop-expand,.vt-mtop-expand-spacer{display:inline-flex;width:22px;height:20px;align-items:center;justify-content:center;vertical-align:middle;margin-right:4px}
+  .vt-mtop-expand{padding:0;border:0;border-radius:5px;background:transparent;color:#0F5D4C;cursor:pointer}
+  .vt-mtop-expand:hover{background:#DDEFE7}
+  .vt-mtop-expand span,.vt-mtop-expand-group .vt-mtop-expand{transition:transform .28s ease}
+  .vt-mtop-expand[aria-expanded="true"] span,.vt-mtop-expand-group[aria-expanded="true"] .vt-mtop-expand{transform:rotate(90deg)}
+  .vt-mtop-detail-row>td{padding:0!important;border-bottom:0!important}
+  .vt-mtop-curtain{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .34s ease,opacity .22s ease}
+  .vt-mtop-curtain.is-open{grid-template-rows:1fr;opacity:1}
+  .vt-mtop-curtain-inner{overflow:hidden;min-height:0}
+  .vt-mtop-promotor-line{display:grid;grid-template-columns:32fr 18fr 18fr 18fr 14fr;align-items:center;background:#F8FBF9;border-bottom:1px solid var(--line);color:#1F2937;font-size:12px}
+  .vt-mtop-promotor-line>div{min-width:0;padding:6px 8px}
+  .vt-mtop-promotor-line>div:first-child{padding-left:38px}
+  .vt-mtop-promotor-line>div:last-child{padding-right:14px}
+  .vt-mtop-promotor-line>div.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .vt-mtop-promotor-line:hover{background:#E8F3EE}
+  .vt-mtop-promotor-line small{display:block;font-size:10px;color:var(--muted);white-space:normal}
+  .vt-mtop-promotor-link{display:block;padding:0;border:0;background:transparent;color:#0F5D4C;font:inherit;font-weight:700;text-align:left;cursor:pointer}
+  .vt-mtop-promotor-link:hover{text-decoration:underline}
+  .vt-mtop-mini-child{height:3px;margin-top:3px}
+  .vt-mtop-unassigned>td{padding:5px 8px!important;background:#FFF7ED;border-bottom:1px solid var(--line)}
+  .vt-mtop-expand-group{display:flex;align-items:center;gap:4px;padding:0;border:0;background:transparent;color:#7C2D12;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
   /* Panel ToDo siempre visible: tareas del representante o del equipo */
   .vt-todo-top{padding:0;overflow:hidden}
   .vt-todo-hd{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line);background:#F8FBF9}

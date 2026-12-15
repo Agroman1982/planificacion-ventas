@@ -32,7 +32,7 @@
     myGoal: null, teamGoals: [], goalsCache: {}, metaMonth: 0, metaYear: 0,
     // Panel superior de metas: periodo, plegado, metas del periodo y
     // contador de peticiones (descarta respuestas viejas al cambiar de mes).
-    pMes: 0, pAnio: 0, pAbierto: true, pGoals: {}, pReq: 0,
+    pMes: 0, pAnio: 0, pAbierto: true, pGoals: {}, pReq: 0, pOpenPromotores: {},
     todos: [], pendingTodoId: null,
     // Incentivos: campañas, ventas cargadas y permisos que reporta el servidor.
     incCampanas: [], incVentas: [], incCampanaId: '', incPuedeAprobar: false, incPuedeExportar: false,
@@ -319,28 +319,65 @@
         '</div>';
     }
 
-    // Solo vendedores (retail / kam / promotor): ni coordinadores, ni
-    // supervisores, ni admin tienen meta de ventas ni aparecen como filas.
+    // El equipo se presenta en dos niveles: retail/KAM como responsables y
+    // promotores bajo su vendedor. La meta interna del promotor se conserva
+    // para su detalle, pero nunca se vuelve a sumar en la meta del equipo.
     var vistos = {};
     var lista = (st.usuarios.length ? st.usuarios : [u]).filter(function (x) {
       if (!x || !x.id || !esVendedor(x) || vistos[x.id]) return false;
       vistos[x.id] = true; return true;
     });
+    var usuariosPorId = {};
+    lista.forEach(function (x) { usuariosPorId[x.id] = x; });
+    if (!usuariosPorId[u.id] && esVendedor(u)) usuariosPorId[u.id] = u;
+    var vendedores = lista.filter(function (x) { return x.role === 'retail' || x.role === 'kam'; });
+    if (soyVendedor && (u.role === 'retail' || u.role === 'kam') && !vendedores.some(function (x) { return x.id === u.id; })) vendedores.push(u);
+    var promotores = lista.filter(function (x) { return x.role === 'promotor'; });
+    var promotoresPorVendedor = {};
+    var promotoresSinVendedor = [];
+    promotores.forEach(function (p) {
+      var responsables = [], padre = null;
+      if (p.supervisorId) responsables.push(p.supervisorId);
+      (p.supervisorIds || []).forEach(function (id) {
+        if (responsables.indexOf(id) < 0) responsables.push(id);
+      });
+      for (var i = 0; i < responsables.length; i++) {
+        var candidato = usuariosPorId[responsables[i]];
+        if (candidato && (candidato.role === 'retail' || candidato.role === 'kam')) {
+          padre = candidato; break;
+        }
+      }
+      if (padre) {
+        (promotoresPorVendedor[padre.id] = promotoresPorVendedor[padre.id] || []).push(p);
+      } else promotoresSinVendedor.push(p);
+    });
+    function promotoresDe(id) { return promotoresPorVendedor[id] || []; }
+    function realizadoVendedor(id) {
+      return promotoresDe(id).reduce(function (suma, p) { return suma + (realizado[p.id] || 0); }, realizado[id] || 0);
+    }
+    function actividadesVendedor(id) {
+      return promotoresDe(id).reduce(function (suma, p) { return suma + (acts[p.id] || 0); }, acts[id] || 0);
+    }
     var tMeta = 0, tReal = 0, tActs = 0, sinMeta = 0;
-    lista.forEach(function (x) {
-      var g = st.pGoals[x.id] || 0, r = realizado[x.id] || 0;
+    vendedores.forEach(function (x) {
+      var g = st.pGoals[x.id] || 0;
       if (!g) sinMeta++;
-      tMeta += g; tReal += r; tActs += (acts[x.id] || 0);
+      tMeta += g; tReal += realizadoVendedor(x.id); tActs += actividadesVendedor(x.id);
+    });
+    // Los promotores sin relación directa a un vendedor siguen visibles bajo
+    // un grupo plegable y sus ventas no desaparecen del realizado del equipo.
+    promotoresSinVendedor.forEach(function (p) {
+      tReal += realizado[p.id] || 0; tActs += acts[p.id] || 0;
     });
 
-    // Un jefe sin meta propia ve los TOTALES DE SU EQUIPO en los 4 KPIs,
-    // en lugar de un "Mi meta US$ 0,00 / Sin meta asignada" sin sentido.
+    // Un vendedor que tiene promotor a cargo compara ambas ventas contra SU
+    // propia meta. Un promotor que inicia sesión sigue viendo su resultado individual.
     var kpiMeta = soyVendedor ? (st.pGoals[u.id] || 0) : tMeta;
-    var kpiReal = soyVendedor ? (realizado[u.id] || 0) : tReal;
-    var kpiActs = soyVendedor ? (acts[u.id] || 0) : tActs;
+    var kpiReal = soyVendedor ? (u.role === 'promotor' ? (realizado[u.id] || 0) : realizadoVendedor(u.id)) : tReal;
+    var kpiActs = soyVendedor ? (u.role === 'promotor' ? (acts[u.id] || 0) : actividadesVendedor(u.id)) : tActs;
     var notaMeta = soyVendedor
       ? (kpiMeta > 0 ? periodo : 'Sin meta asignada')
-      : (lista.length ? lista.length + ' vendedores · ' + periodo : 'Sin vendedores a cargo');
+      : (vendedores.length ? vendedores.length + ' vendedores' + (promotores.length ? ' · ' + promotores.length + ' promotores internos' : '') + ' · ' + periodo : 'Sin vendedores a cargo');
     var html = '<div class="vt-kpis">' +
       '<div class="vt-kpi"><span>' + (soyVendedor ? 'Mi meta' : 'Meta del equipo') + '</span><b>' + money(kpiMeta) + '</b><small>' + notaMeta + '</small></div>' +
       '<div class="vt-kpi"><span>Realizado</span><b>' + money(kpiReal) + '</b><small>' + kpiActs + ' actividades</small></div>' +
@@ -348,52 +385,116 @@
       '<div class="vt-kpi"><span>% Cumplimiento</span><b>' + porcentaje(kpiReal, kpiMeta) + '</b><small>' + (kpiMeta > 0 ? 'sobre la meta' : 'sin meta asignada') + '</small></div>' +
       '</div>' + barra(kpiReal, kpiMeta);
 
-    if (lista.length > 1 || (!soyVendedor && lista.length)) {
-      var filas = lista.map(function (x) {
-        var g = st.pGoals[x.id] || 0, r = realizado[x.id] || 0;
-        var yo = x.id === u.id;
-        var cls = (yo ? 'vt-mtop-yo' : '') + (st.fOwner === x.id ? ' vt-mtop-sel' : '');
-        return '<tr data-uid="' + esc(x.id) + '" class="' + cls + '" title="Click para abrir el calendario de ' + esc(x.name) + '">' +
-          '<td>' + esc(x.name) + (yo ? ' <b>(yo)</b>' : '') +
-            '<div class="vt-mtop-nota" style="margin:0">' + esc(ROLE_LABEL[x.role] || x.role) + ' · ' + (acts[x.id] || 0) + ' activ.</div></td>' +
+    function htmlPromotor(p) {
+      var g = st.pGoals[p.id] || 0, r = realizado[p.id] || 0, n = acts[p.id] || 0;
+      return '<div class="vt-mtop-promotor-line">' +
+        '<div><button type="button" class="vt-mtop-promotor-link" data-uid="' + esc(p.id) + '" title="Abrir el calendario de ' + esc(p.name) + '">Promotor: ' + esc(p.name) + '</button>' +
+          '<small>Meta interna · ' + n + ' activ.</small></div>' +
+        '<div class="r"><small>Meta interna</small>' + money(g) + '</div>' +
+        '<div class="r">' + money(r) + '</div>' +
+        '<div class="r">' + money(Math.max(0, g - r)) + '</div>' +
+        '<div class="r">' + porcentaje(r, g) + barra(r, g, 'vt-mtop-mini vt-mtop-mini-child') + '</div>' +
+        '</div>';
+    }
+
+    var debeMostrarTabla = !soyVendedor
+      ? (vendedores.length > 0 || promotores.length > 0)
+      : (u.role !== 'promotor' && promotoresDe(u.id).length > 0) ||
+        vendedores.some(function (x) { return x.id !== u.id; });
+    if (debeMostrarTabla) {
+      var filas = vendedores.map(function (x) {
+        var g = st.pGoals[x.id] || 0, r = realizadoVendedor(x.id), n = actividadesVendedor(x.id);
+        var hijos = promotoresDe(x.id), yo = x.id === u.id;
+        var cls = 'vt-mtop-main-row' + (yo ? ' vt-mtop-yo' : '') + (st.fOwner === x.id ? ' vt-mtop-sel' : '');
+        var open = !!(st.pOpenPromotores && st.pOpenPromotores[x.id]);
+        var panelId = 'vtMtopPromotores-' + x.id;
+        var htmlFila = '<tr data-uid="' + esc(x.id) + '" class="' + cls + '" title="Click para abrir el calendario de ' + esc(x.name) + '">' +
+          '<td>' + (hijos.length ? '<button type="button" class="vt-mtop-expand" data-toggle-promotores="' + esc(x.id) + '" aria-controls="' + esc(panelId) + '" aria-expanded="' + (open ? 'true' : 'false') + '" title="' + (open ? 'Ocultar promotores' : 'Ver promotores') + '"><span aria-hidden="true">&#9656;</span></button>' : '<span class="vt-mtop-expand-spacer"></span>') +
+            esc(x.name) + (yo ? ' <b>(yo)</b>' : '') +
+            '<div class="vt-mtop-nota" style="margin:0">' + esc(ROLE_LABEL[x.role] || x.role) + ' · ' + n + ' activ.</div></td>' +
           '<td class="r">' + money(g) + '</td>' +
           '<td class="r">' + money(r) + '</td>' +
           '<td class="r">' + money(Math.max(0, g - r)) + '</td>' +
           '<td class="r">' + porcentaje(r, g) + barra(r, g, 'vt-mtop-mini') + '</td>' +
           '</tr>';
+        if (hijos.length) {
+          htmlFila += '<tr class="vt-mtop-detail-row"><td colspan="5"><div id="' + esc(panelId) + '" class="vt-mtop-curtain' + (open ? ' is-open' : '') + '" aria-hidden="' + (open ? 'false' : 'true') + '"' + (open ? '' : ' inert') + '><div class="vt-mtop-curtain-inner">' +
+            hijos.map(function (p) { return htmlPromotor(p); }).join('') +
+            '</div></div></td></tr>';
+        }
+        return htmlFila;
       }).join('');
+      if (promotoresSinVendedor.length) {
+        var orphanOpen = !!(st.pOpenPromotores && st.pOpenPromotores._sinVendedor);
+        var orphanId = 'vtMtopPromotores-sin-vendedor';
+        filas += '<tr class="vt-mtop-unassigned"><td colspan="5"><button type="button" class="vt-mtop-expand-group" data-toggle-promotor-orphans="true" aria-controls="' + orphanId + '" aria-expanded="' + (orphanOpen ? 'true' : 'false') + '"><span class="vt-mtop-expand" aria-hidden="true">&#9656;</span>Promotores sin vendedor asociado (' + promotoresSinVendedor.length + ')</button></td></tr>' +
+          '<tr class="vt-mtop-detail-row"><td colspan="5"><div id="' + orphanId + '" class="vt-mtop-curtain' + (orphanOpen ? ' is-open' : '') + '" aria-hidden="' + (orphanOpen ? 'false' : 'true') + '"' + (orphanOpen ? '' : ' inert') + '><div class="vt-mtop-curtain-inner">' +
+            promotoresSinVendedor.map(function (p) { return htmlPromotor(p); }).join('') +
+            '</div></div></td></tr>';
+      }
       html += '<div class="vt-mtop-team"><table><thead><tr>' +
         '<th>Vendedor</th><th class="r">Meta</th><th class="r">Realizado</th><th class="r">Falta</th><th class="r">%</th>' +
         '</tr></thead><tbody>' + filas +
-        '<tr class="vt-mtop-total"><td>Total (' + lista.length + ' vendedores)</td><td class="r">' + money(tMeta) + '</td>' +
+        '<tr class="vt-mtop-total"><td>Total (' + vendedores.length + ' vendedores)</td><td class="r">' + money(tMeta) + '</td>' +
         '<td class="r">' + money(tReal) + '</td><td class="r">' + money(Math.max(0, tMeta - tReal)) + '</td>' +
         '<td class="r">' + porcentaje(tReal, tMeta) + '</td></tr>' +
         '</tbody></table></div>' +
-        '<div class="vt-mtop-nota">Avance del equipo. ' + (sinMeta ? sinMeta + ' sin meta asignada en este periodo. ' : '') +
-        'Haz clic en un vendedor para abrir su calendario y seleccionarlo en Plan del mes.</div>';
+        '<div class="vt-mtop-nota">Avance del equipo. ' + (sinMeta ? sinMeta + ' vendedor(es) sin meta asignada en este periodo. ' : '') +
+        'La meta interna del promotor no se suma a la del equipo; sus ventas sí se integran al realizado de su vendedor. Usa la flecha para desplegar sus datos. Haz clic en un nombre para abrir su calendario.</div>';
     } else {
       html += '<div class="vt-mtop-nota">' + (soyVendedor
-        ? 'Solo ves tus propias ventas. La venta realizada se suma de las actividades del periodo.'
-        : (lista.length ? 'Un vendedor a cargo. La venta realizada se suma de las actividades del periodo.'
+        ? 'Solo ves tus propias ventas. La venta del promotor a tu cargo se integra a tu meta; su detalle se muestra en el desglose del equipo.'
+        : (vendedores.length ? 'Un vendedor a cargo. La venta realizada se suma de las actividades del periodo.'
           : 'No hay vendedores visibles a cargo en este periodo.')) + '</div>';
     }
     var body = $('vtMtopBody');
     body.innerHTML = html;
-    body.querySelectorAll('[data-uid]').forEach(function (tr) {
+    function abrirCalendarioDesdeMetas(id) {
+      st.fOwner = id;
+      var sel = $('vtFOwner'); if (sel) sel.value = id;
+      // El periodo del calendario acompana al mes consultado en Metas.
+      if (st.pMes > 0) { st.calY = st.pAnio; st.calM = st.pMes - 1; }
+      st.plan.ownerId = id;
+      st.plan.mes = st.calM + 1; st.plan.anio = st.calY;
+      st.plan.pestaña = 'plan'; st.plan.abiertos.clear();
+      st.plan.cargado = false; st.plan.cargando = false; st.plan.error = ''; st.plan.solicitud++;
+      accion('calendario');
+      var nav = document.querySelector('#viewContainer .vt-nav');
+      if (nav) nav.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    body.querySelectorAll('tr[data-uid]').forEach(function (tr) {
       tr.onclick = function () {
-        var id = tr.getAttribute('data-uid');
-        st.fOwner = id;
-        var sel = $('vtFOwner'); if (sel) sel.value = id;
-        // El periodo del calendario acompaña al mes que se esta consultando
-        // en el panel de metas; en TOTAL se conserva el mes visible actual.
-        if (st.pMes > 0) { st.calY = st.pAnio; st.calM = st.pMes - 1; }
-        st.plan.ownerId = id;
-        st.plan.mes = st.calM + 1; st.plan.anio = st.calY;
-        st.plan.pestaña = 'plan'; st.plan.abiertos.clear();
-        st.plan.cargado = false; st.plan.cargando = false; st.plan.error = ''; st.plan.solicitud++;
-        accion('calendario');
-        var nav = document.querySelector('#viewContainer .vt-nav');
-        if (nav) nav.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        abrirCalendarioDesdeMetas(tr.getAttribute('data-uid'));
+      };
+    });
+    function ligarCortina(boton, clave) {
+      boton.onclick = function (evento) {
+        evento.preventDefault(); evento.stopPropagation();
+        st.pOpenPromotores = st.pOpenPromotores || {};
+        var abierto = boton.getAttribute('aria-expanded') !== 'true';
+        st.pOpenPromotores[clave] = abierto;
+        boton.setAttribute('aria-expanded', abierto ? 'true' : 'false');
+        boton.title = abierto ? 'Ocultar promotores' : 'Ver promotores';
+        var fila = boton.closest('tr');
+        var detalle = fila && fila.nextElementSibling;
+        var cortina = detalle && detalle.querySelector('.vt-mtop-curtain');
+        if (cortina) {
+          cortina.classList.toggle('is-open', abierto);
+          cortina.setAttribute('aria-hidden', abierto ? 'false' : 'true');
+          cortina.inert = !abierto;
+        }
+      };
+    }
+    body.querySelectorAll('[data-toggle-promotores]').forEach(function (boton) {
+      ligarCortina(boton, boton.getAttribute('data-toggle-promotores'));
+    });
+    body.querySelectorAll('[data-toggle-promotor-orphans]').forEach(function (boton) {
+      ligarCortina(boton, '_sinVendedor');
+    });
+    body.querySelectorAll('.vt-mtop-promotor-link').forEach(function (boton) {
+      boton.onclick = function (evento) {
+        evento.preventDefault(); evento.stopPropagation();
+        abrirCalendarioDesdeMetas(boton.getAttribute('data-uid'));
       };
     });
     aplicarAperturaPanel();
@@ -583,11 +684,12 @@
     // Los jefes (supervisor / coordinador / admin) no tienen meta propia:
     // el resumen del modal tambien muestra el agregado de sus vendedores.
     var lista = reps().filter(function (x) { return x.id !== u.id; });
-    var tMeta = 0, tReal = 0;
-    lista.forEach(function (x) {
-      tMeta += st.goalsCache[x.id] || 0;
-      tReal += realizadoPorUsuario[x.id] || 0;
-    });
+    var metasInternas = lista.filter(function (x) { return x.role === 'promotor'; }).length;
+    var tMeta = lista.reduce(function (suma, x) {
+      return suma + (x.role === 'promotor' ? 0 : (st.goalsCache[x.id] || 0));
+    }, 0);
+    // La meta del promotor es interna; sus ventas siguen dentro del avance.
+    var tReal = lista.reduce(function (suma, x) { return suma + (realizadoPorUsuario[x.id] || 0); }, 0);
     var jefe = !esVendedor(u);
     var kMeta = jefe ? tMeta : (st.goalsCache[u.id] || 0);
     var kReal = jefe ? tReal : (realizadoPorUsuario[u.id] || 0);
@@ -596,7 +698,7 @@
       '<div><span>Realizado</span><b>' + money(kReal) + '</b></div>' +
       '<div><span>Falta</span><b>' + money(Math.max(0, kMeta - kReal)) + '</b></div>' +
       '<div><span>Cumplimiento</span><b>' + pct(kReal, kMeta) + '</b></div>' +
-      '</div>';
+      '</div>' + (jefe && metasInternas ? '<small class="muted">Las metas internas de promotores no se suman a la meta del equipo; sus ventas sí se incluyen en el realizado.</small>' : '');
     // En modo "total anual" las celdas son sumas de 12 meses: son de solo
     // lectura, porque guardarlas en un mes concreto destruiria el detalle.
     var soloLectura = !!total;
