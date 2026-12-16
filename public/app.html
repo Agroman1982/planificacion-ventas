@@ -368,7 +368,7 @@
 
   <!-- MODULE VIEW -->
   <div id="moduleView" class="hide">
-    <!-- Nombre del representante y rol: solo se muestra en Planificacion de Ventas -->
+    <!-- Encabezado con nombre, rol y módulo activo; visible en todos los módulos. -->
     <div id="vtWhoCard" class="vt-who hide">
       <div>
         <div class="vt-who-name" id="vtWhoName">&mdash;</div>
@@ -480,7 +480,7 @@
     $('login').classList.add('hide');
     $('whoName').textContent=me.name;
     $('whoRole').textContent=ROLES_TXT[me.role]||me.role;
-    // Tarjeta superior con el nombre del representante y su rol (solo Ventas).
+    // Encabezado compartido: nombre y rol del usuario en todos los módulos.
     $('vtWhoName').textContent=me.name||me.username||'—';
     $('vtWhoRole').textContent=ROLES_TXT[me.role]||me.role||'—';
     if(window.RainbowClientes) RainbowClientes.cargar(); // listado maestro de clientes
@@ -534,8 +534,8 @@
     $('moduleSelector').classList.add('hide');
     $('moduleView').classList.remove('hide');
     if($('moduleSwitch')) $('moduleSwitch').value=moduleId;
-    // La tarjeta de nombre + rol es exclusiva del modulo de Ventas.
-    $('vtWhoCard').classList.toggle('hide', moduleId!=='ventas');
+    // Mantener el encabezado de usuario y módulo visible en cualquier sección.
+    $('vtWhoCard').classList.remove('hide');
     if(window.VentasTools) VentasTools.onModuleChange(moduleId);
 
     api('GET','/api/modules/'+moduleId+'/schema').then(function(res){
