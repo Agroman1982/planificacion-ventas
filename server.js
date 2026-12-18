@@ -310,9 +310,41 @@ function participanteDe(camp, vendedorId) {
   if (!camp || !Array.isArray(camp.participantes)) return null;
   return camp.participantes.find(p => p.vendedorId === vendedorId) || null;
 }
-function productoDe(camp, nombre) {
+function productoDe(camp, identificador) {
   if (!camp || !Array.isArray(camp.productos)) return null;
-  return camp.productos.find(p => p.nombre === nombre) || null;
+  return camp.productos.find(p => p.catalogoProductoId === identificador || p.nombre === identificador) || null;
+}
+function normalizarProductosCampana(lista, campExistente) {
+  if (!Array.isArray(lista)) return { error: 'Agrega al menos un producto del catálogo' };
+  const productos = [];
+  const vistos = new Set();
+  for (const p of lista.slice(0, 100)) {
+    const catalogoId = texto(p && (p.catalogoProductoId || p.productoId), 60);
+    const nombreLegado = texto(p && p.nombre, 120);
+    const catalogo = catalogoId ? productoPorId(catalogoId) : null;
+    let nombre, clave;
+    if (catalogoId) {
+      if (!catalogo || catalogo.activo === false) return { error: 'Selecciona productos activos del catálogo' };
+      nombre = catalogo.nombre;
+      clave = 'catalogo:' + catalogo.id;
+    } else {
+      const legado = Array.isArray(campExistente && campExistente.productos)
+        ? campExistente.productos.find(x => x.nombre === nombreLegado)
+        : null;
+      if (!legado) return { error: 'Los productos de una campaña deben seleccionarse del catálogo activo' };
+      nombre = legado.nombre;
+      clave = 'legado:' + nombre.toLocaleLowerCase();
+    }
+    if (vistos.has(clave)) return { error: 'No repitas productos en la campaña' };
+    vistos.add(clave);
+    const baseCruda = p && p.precioBase != null ? String(p.precioBase).trim() : '';
+    const precioBase = Number(baseCruda);
+    if (!baseCruda || !isFinite(precioBase) || precioBase < 0) return { error: 'Indica un precio base válido para cada producto' };
+    const producto = { nombre: nombre, unidad: p && p.unidad === 'kg' ? 'kg' : 'L', precioBase: precioBase };
+    if (catalogo) producto.catalogoProductoId = catalogo.id;
+    productos.push(producto);
+  }
+  return productos.length ? { productos: productos } : { error: 'Agrega al menos un producto del catálogo' };
 }
 // Cálculo canónico: el servidor usó SIEMPRE el precio base y el % guardados en
 // la campaña al momento de cargar (snapshot), nunca lo que envíe el navegador.
@@ -2102,12 +2134,9 @@ const server = http.createServer(async (req, res) => {
       if (!nombre || !fechaValida(fechaInicio) || !fechaValida(fechaFin) || fechaFin < fechaInicio) {
         return sendJSON(res, 400, { error: 'Nombre y rango de fechas válidos son obligatorios' });
       }
-      const productos = (Array.isArray(body.productos) ? body.productos : []).map(p => {
-        const nom = texto(p && p.nombre, 120);
-        const unidad = (p && p.unidad === 'kg') ? 'kg' : 'L';
-        return nom ? { nombre: nom, unidad: unidad, precioBase: numero(p.precioBase) } : null;
-      }).filter(Boolean).slice(0, 100);
-      if (!productos.length) return sendJSON(res, 400, { error: 'Agrega al menos un producto con precio base' });
+      const productosNormalizados = normalizarProductosCampana(body.productos, null);
+      if (productosNormalizados.error) return sendJSON(res, 400, { error: productosNormalizados.error });
+      const productos = productosNormalizados.productos;
       const vistos = new Set();
       const participantes = (Array.isArray(body.participantes) ? body.participantes : []).map(p => {
         const vendedorId = texto(p && p.vendedorId, 60);
@@ -2161,19 +2190,18 @@ const server = http.createServer(async (req, res) => {
         return sendJSON(res, 200, { ok: true, ventasBorradas: hijas.length });
       }
       const body = await readBody(req);
+      let productosNormalizados = null;
+      if (Array.isArray(body.productos)) {
+        productosNormalizados = normalizarProductosCampana(body.productos, camp);
+        if (productosNormalizados.error) return sendJSON(res, 400, { error: productosNormalizados.error });
+      }
       if (body.nombre !== undefined) camp.nombre = texto(body.nombre, 120) || camp.nombre;
       if (body.condiciones !== undefined) camp.condiciones = texto(body.condiciones, 2000);
       if (body.fechaInicio !== undefined && fechaValida(body.fechaInicio)) camp.fechaInicio = body.fechaInicio;
       if (body.fechaFin !== undefined && fechaValida(body.fechaFin)) camp.fechaFin = body.fechaFin;
       if (camp.fechaFin < camp.fechaInicio) return sendJSON(res, 400, { error: 'La fecha de fin debe ser posterior al inicio' });
       if (body.activa !== undefined) camp.activa = !!body.activa;
-      if (Array.isArray(body.productos)) {
-        camp.productos = body.productos.map(p => {
-          const nom = texto(p && p.nombre, 120);
-          return nom ? { nombre: nom, unidad: p.unidad === 'kg' ? 'kg' : 'L', precioBase: numero(p.precioBase) } : null;
-        }).filter(Boolean).slice(0, 100);
-        if (!camp.productos.length) return sendJSON(res, 400, { error: 'La campaña debe tener al menos un producto' });
-      }
+      if (productosNormalizados) camp.productos = productosNormalizados.productos;
       if (Array.isArray(body.participantes)) {
         camp.participantes = body.participantes.map(p => {
           const vendedorId = texto(p && p.vendedorId, 60);
@@ -2256,6 +2284,9 @@ const server = http.createServer(async (req, res) => {
       if (!prod) return sendJSON(res, 400, { error: 'Producto no válido para esta campaña' });
       const cliente = texto(body.cliente, 200);
       if (!cliente) return sendJSON(res, 400, { error: 'El cliente es obligatorio' });
+      const numeroFactura = String(body.numeroFactura == null ? '' : body.numeroFactura).trim();
+      if (!numeroFactura) return sendJSON(res, 400, { error: 'El número de factura es obligatorio' });
+      if (numeroFactura.length > 80) return sendJSON(res, 400, { error: 'El número de factura no puede superar 80 caracteres' });
       const cantidad = numero(body.cantidad);
       if (cantidad <= 0) return sendJSON(res, 400, { error: 'La cantidad debe ser mayor a cero' });
       const facturado = numero(body.precioFacturado);
@@ -2264,7 +2295,7 @@ const server = http.createServer(async (req, res) => {
         id: uidInc('i'), campanaId: camp.id, campanaNombre: camp.nombre,
         ownerId, ownerNombre: part.vendedorNombre,
         promotorId: part.promotorId || '', promotorNombre: part.promotorNombre || '',
-        cliente, fecha, producto: prod.nombre, unidad: prod.unidad, cantidad,
+        cliente, numeroFactura, fecha, producto: prod.nombre, unidad: prod.unidad, cantidad,
         precioBase: prod.precioBase, precioFacturado: facturado,
         utilidad: calc.utilidad, incentivoVendedor: calc.incentivoVendedor, incentivoPromotor: calc.incentivoPromotor,
         pctVendedor: calc.pctVendedor, pctPromotor: calc.pctPromotor,

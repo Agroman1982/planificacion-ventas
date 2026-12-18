@@ -1254,14 +1254,15 @@
           }).join('') + '</select></div>' : '') +
         '<div><label>Cliente</label><div class="ac-wrap"><input id="vtIncCliente" autocomplete="off" placeholder="Nombre del cliente">' +
         '<div id="vtIncClienteMenu" class="ac-menu hide"></div></div></div>' +
+        '<div><label>Número de factura <span aria-hidden="true">*</span></label><input id="vtIncFactura" maxlength="80" autocomplete="off" placeholder="Ej. F001-000123" required></div>' +
         '<div><label>Fecha de la venta</label><input type="date" id="vtIncFecha" value="' + (camp ? camp.fechaInicio : '') + '"></div>' +
         '<div><label>Producto</label><select id="vtIncProducto">' + (camp.productos || []).map(function (p) {
-          return '<option value="' + esc(p.nombre) + '">' + esc(p.nombre) + ' (' + esc(p.unidad) + ')</option>';
+          return '<option value="' + esc(p.catalogoProductoId || p.nombre) + '">' + esc(p.nombre) + ' (' + esc(p.unidad) + ')</option>';
         }).join('') + '</select></div>' +
         '<div><label>Cantidad (<span id="vtIncUni">' + esc((camp.productos[0] || {}).unidad || 'kg') + '</span>)</label>' +
         '<input type="number" id="vtIncCant" min="0" step="0.01" placeholder="0"></div>' +
         '<div><label>Precio base (US$/' + esc((camp.productos[0] || {}).unidad || 'kg') + ')</label>' +
-        '<input id="vtIncBase" readonly value="' + Number(camp.productos[0].precioBase || 0).toFixed(2) + '" style="background:#F1F5F3"></div>' +
+        '<input id="vtIncBase" readonly aria-readonly="true" title="Precio base fijado por la campaña; no editable por representantes" value="' + Number((camp.productos[0] || {}).precioBase || 0).toFixed(2) + '" style="background:#F1F5F3"></div>' +
         '<div><label>Precio facturado sin IGV (US$/' + esc((camp.productos[0] || {}).unidad || 'kg') + ')</label>' +
         '<input type="number" id="vtIncFact" min="0" step="0.01" placeholder="0.00"></div>' +
         '<div style="grid-column:1/-1"><label>Observaciones</label><input id="vtIncObs" placeholder="Opcional"></div>' +
@@ -1303,13 +1304,13 @@
       html += '<div class="muted">No hay ventas registradas en esta campaña.</div>';
     } else {
       html += '<div style="overflow-x:auto"><table class="vt-inc-tbl"><thead><tr>' +
-        '<th>Fecha</th><th>Vendedor</th><th>Promotor</th><th>Cliente</th><th>Producto</th>' +
+        '<th>Fecha</th><th>Número de factura</th><th>Vendedor</th><th>Promotor</th><th>Cliente</th><th>Producto</th>' +
         '<th>Cant.</th><th>Base</th><th>Facturado</th><th>Utilidad</th><th>Inc. vendedor</th>' +
         '<th>Inc. promotor</th><th>Estado</th><th>Motivo de rechazo</th><th>Pago</th>' + (st.incPuedeAprobar || incVista.some(function (v) { return v.ownerId === u.id; }) ? '<th class="vt-inc-acciones">Acciones</th>' : '') +
         '</tr></thead><tbody>';
       incVista.forEach(function (v) {
         html += '<tr>' +
-          '<td>' + fmtFecha(v.fecha) + '</td><td>' + esc(v.ownerNombre || '—') + '</td>' +
+          '<td>' + fmtFecha(v.fecha) + '</td><td>' + esc(v.numeroFactura || '—') + '</td><td>' + esc(v.ownerNombre || '—') + '</td>' +
           '<td>' + esc(v.promotorNombre || '—') + '</td><td>' + esc(v.cliente) + '</td>' +
           '<td>' + esc(v.producto) + '</td><td>' + Number(v.cantidad || 0).toLocaleString('en-US') + ' ' + esc(v.unidad || '') + '</td>' +
           '<td>' + money(v.precioBase) + '</td><td>' + money(v.precioFacturado) + '</td>' +
@@ -1369,7 +1370,7 @@
       if (window.RainbowClientes) RainbowClientes.adjuntar($('vtIncCliente'));
       var producto = $('vtIncProducto');
       function syncProducto() {
-        var p = (camp.productos || []).filter(function (x) { return x.nombre === producto.value; })[0];
+        var p = (camp.productos || []).filter(function (x) { return x.catalogoProductoId === producto.value || x.nombre === producto.value; })[0];
         if (!p) return;
         setVal('vtIncBase', Number(p.precioBase || 0).toFixed(2));
         setVal('vtIncUni', p.unidad);
@@ -1391,7 +1392,10 @@
 
   function previewInc() {
     var box = $('vtIncPreview'); if (!box) return;
-    var cant = Number(val('vtIncCant')) || 0, fact = Number(val('vtIncFact')) || 0, base = Number(val('vtIncBase')) || 0;
+    var camp = campanaActual();
+    var prod = camp && (camp.productos || []).filter(function (p) { return p.catalogoProductoId === val('vtIncProducto') || p.nombre === val('vtIncProducto'); })[0];
+    var cant = Number(val('vtIncCant')) || 0, fact = Number(val('vtIncFact')) || 0;
+    var base = prod ? Number(prod.precioBase) || 0 : 0;
     if (!cant || !fact) { box.classList.add('hide'); return; }
     var util = Math.max(0, Math.round((fact - base) * 100) / 100) * cant;
     box.classList.remove('hide');
@@ -1401,13 +1405,13 @@
   function guardarVentaInc(container) {
     var camp = campanaActual(); if (!camp) return;
     var cuerpo = {
-      campanaId: camp.id, cliente: val('vtIncCliente'), fecha: val('vtIncFecha'),
+      campanaId: camp.id, cliente: val('vtIncCliente'), numeroFactura: val('vtIncFactura').trim(), fecha: val('vtIncFecha'),
       producto: val('vtIncProducto'), cantidad: val('vtIncCant'), precioFacturado: val('vtIncFact'),
       observaciones: val('vtIncObs')
     };
     if ($('vtIncOwner')) cuerpo.ownerId = $('vtIncOwner').value;
-    if (!cuerpo.cliente || !cuerpo.fecha || !cuerpo.cantidad || !cuerpo.precioFacturado) {
-      error('vtIncErr', 'Completa cliente, fecha, cantidad y precio facturado.'); return;
+    if (!cuerpo.cliente || !cuerpo.numeroFactura || !cuerpo.fecha || !cuerpo.cantidad || !cuerpo.precioFacturado) {
+      error('vtIncErr', 'Completa cliente, número de factura, fecha, cantidad y precio facturado.'); return;
     }
     error('vtIncErr', 'Guardando...', true);
     api('POST', '/api/incentivos', cuerpo).then(function (r) {
@@ -1497,7 +1501,15 @@
   }
 
   function abrirCampana(camp) {
+    cargarCatalogoProductos(function (ok) {
+      if (!ok) { toast('No se pudo cargar el catálogo de productos. Intenta nuevamente.'); return; }
+      abrirCampanaConCatalogo(camp);
+    });
+  }
+
+  function abrirCampanaConCatalogo(camp) {
     var esNueva = !camp;
+    var productosActivos = st.prodCatalogo.filter(function (p) { return p.activo !== false; });
     var vendedores = st.usuarios.filter(function (x) { return esVendedor(x); });
     var promotores = st.usuarios.filter(function (x) { return x.role === 'promotor'; });
     var parts = camp && camp.participantes ? camp.participantes : [];
@@ -1507,21 +1519,36 @@
       '<div><label>Fecha de fin</label><input type="date" id="vtCampFin" value="' + esc(camp ? camp.fechaFin : hoy()) + '"></div>' +
       '<div style="grid-column:1/-1"><label>Condiciones (visibles para los representantes)</label>' +
       '<textarea id="vtCampCond" rows="4" placeholder="Ej. El incentivo se calcula sobre la diferencia entre precio facturado y precio base. Se paga quincenal.">' + esc(camp ? camp.condiciones : '') + '</textarea></div>' +
-      '</div><h3 style="margin:16px 0 8px;font-size:14px">Productos y precios base</h3>' +
-      '<div id="vtCampProds"></div><button class="ghost small" id="vtCampAddProd">+ Producto</button>' +
+      '</div><h3 style="margin:16px 0 8px;font-size:14px">Productos del catálogo y precios base</h3>' +
+      '<p class="muted" style="font-size:12px">Elige productos activos del catálogo; la unidad y el precio base se fijan para esta campaña.</p>' +
+      '<div id="vtCampProds"></div><button class="ghost small" id="vtCampAddProd" type="button">+ Producto</button>' +
       '<h3 style="margin:16px 0 8px;font-size:14px">Representantes y reparto</h3>' +
       '<div id="vtCampParts"></div><button class="ghost small" id="vtCampAddPart">+ Representante</button>' +
       '<div id="vtCampErr" class="vt-err"></div>' +
       '<button id="vtCampSave" style="margin-top:12px">' + (esNueva ? 'Crear campaña' : 'Guardar cambios') + '</button>';
     abrirModal(esNueva ? 'Nueva campaña de incentivo' : 'Editar campaña', html, function () {
+      function productoCatalogoCampana(p) {
+        if (!p) return null;
+        if (p.catalogoProductoId) {
+          return productosActivos.filter(function (x) { return x.id === p.catalogoProductoId; })[0] || null;
+        }
+        var nombre = String(p.nombre || '').trim().toLocaleLowerCase();
+        return productosActivos.filter(function (x) { return String(x.nombre || '').trim().toLocaleLowerCase() === nombre; })[0] || null;
+      }
       function filaProd(p) {
         var d = document.createElement('div');
         d.className = 'vt-camp-row';
-        d.innerHTML = '<input class="vt-p-nom" placeholder="Producto" value="' + esc(p ? p.nombre : '') + '">' +
-          '<select class="vt-p-uni"><option value="kg"' + (p && p.unidad === 'kg' ? ' selected' : '') + '>kg</option>' +
+        var catalogo = productoCatalogoCampana(p);
+        var opciones = '<option value="">Elegir del catálogo activo</option>' + productosActivos.map(function (x) {
+          return '<option value="' + esc(x.id) + '"' + (catalogo && catalogo.id === x.id ? ' selected' : '') + '>' + esc(x.nombre) + '</option>';
+        }).join('');
+        if (p && p.nombre && !catalogo) opciones += '<option value="__legacy__" selected>' + esc(p.nombre) + ' · producto histórico</option>';
+        d.innerHTML = '<select class="vt-p-cat" aria-label="Producto del catálogo">' + opciones + '</select>' +
+          '<select class="vt-p-uni" aria-label="Unidad"><option value="kg"' + (p && p.unidad === 'kg' ? ' selected' : '') + '>kg</option>' +
           '<option value="L"' + (!p || p.unidad === 'L' ? ' selected' : '') + '>L</option></select>' +
-          '<input class="vt-p-base" type="number" min="0" step="0.01" placeholder="Precio base" value="' + (p ? Number(p.precioBase || 0) : '') + '">' +
-          '<button class="ghost small vt-p-del">×</button>';
+          '<input class="vt-p-base" type="number" min="0" step="0.01" placeholder="Precio base" aria-label="Precio base" value="' + (p ? Number(p.precioBase || 0) : '') + '">' +
+          '<button class="ghost small vt-p-del" type="button" aria-label="Quitar producto">×</button>';
+        d._campProductoLegado = p && !catalogo ? p : null;
         d.querySelector('.vt-p-del').onclick = function () { d.remove(); };
         $('vtCampProds').appendChild(d);
       }
@@ -1555,9 +1582,16 @@
 
       $('vtCampSave').onclick = function () {
         var productos = Array.prototype.map.call($('vtCampProds').children, function (d) {
-          return { nombre: d.querySelector('.vt-p-nom').value.trim(), unidad: d.querySelector('.vt-p-uni').value,
-            precioBase: d.querySelector('.vt-p-base').value };
-        }).filter(function (p) { return p.nombre; });
+          var seleccion = d.querySelector('.vt-p-cat').value;
+          var base = d.querySelector('.vt-p-base').value;
+          if (seleccion === '__legacy__' && d._campProductoLegado) {
+            return { nombre: d._campProductoLegado.nombre, unidad: d.querySelector('.vt-p-uni').value,
+              precioBase: base };
+          }
+          if (!seleccion) return null;
+          return { catalogoProductoId: seleccion, unidad: d.querySelector('.vt-p-uni').value,
+            precioBase: base };
+        }).filter(Boolean);
         var participantes = Array.prototype.map.call($('vtCampParts').children, function (d) {
           var proId = d.querySelector('.vt-q-pro').value;
           return { vendedorId: d.querySelector('.vt-q-ven').value, promotorId: proId,
@@ -1607,6 +1641,7 @@
     if (typeof RainbowXLSX === 'undefined') { toast('No se pudo cargar el generador de Excel.'); return; }
     var colsDet = [
       { label: 'Campaña', width: 28, type: 'text' }, { label: 'Fecha', width: 14, type: 'date' },
+      { label: 'Número de factura', width: 22, type: 'text' },
       { label: 'Vendedor', width: 24, type: 'text' }, { label: 'Promotor', width: 24, type: 'text' },
       { label: 'Cliente', width: 32, type: 'text' }, { label: 'Producto', width: 24, type: 'text' },
       { label: 'Cantidad', width: 12, type: 'number' }, { label: 'Unidad', width: 10, type: 'text' },
@@ -1618,7 +1653,7 @@
     ];
     var incVista = st.incVentas.filter(function (v) { return v.campanaId === camp.id; });
     var det = incVista.map(function (v) {
-      return [v.campanaNombre || '', fmtFecha(v.fecha), v.ownerNombre || '', v.promotorNombre || '',
+      return [v.campanaNombre || '', fmtFecha(v.fecha), v.numeroFactura || '', v.ownerNombre || '', v.promotorNombre || '',
         v.cliente || '', v.producto || '', Number(v.cantidad) || 0, v.unidad || '',
         Number(v.precioBase) || 0, Number(v.precioFacturado) || 0, Number(v.utilidad) || 0,
         Number(v.incentivoVendedor) || 0, Number(v.incentivoPromotor) || 0, v.estado || '',
@@ -2013,7 +2048,11 @@
   function cargarCatalogoProductos(cb) {
     return api('GET', '/api/productos' + (esJefeInc() ? '?incluirInactivos=1' : '')).then(function (r) {
       if (r.ok) st.prodCatalogo = r.data.productos || [];
-      if (cb) cb();
+      if (cb) cb(!!r.ok);
+      return !!r.ok;
+    }, function () {
+      if (cb) cb(false);
+      return false;
     });
   }
   function productosHtml() {

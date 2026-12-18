@@ -144,11 +144,12 @@ Sistema separado de las actividades y de las metas: no altera el calendario ni l
 registros existentes. Datos en `data/campanas.json` y `data/incentivos.json`,
 incluidos en el snapshot de backup/restore.
 
-- **Supervisor / admin**: crean campañas con rango de fechas, varios productos
-  (precio base y unidad kg o L por producto), condiciones libres y participantes.
-  El porcentaje lo fija el jefe (ej. 50% vendedor / 50% promotor) y el promotor se
-  asigna **por vendedor**. En cada venta sin pago, el supervisor puede pulsar
-  **Editar** para elegir **Aprobar** o **Rechazar**; al rechazar debe escribir el
+- **Supervisor / admin**: crean campañas con rango de fechas y seleccionan sus
+  productos desde el catálogo activo; por producto de campaña fijan la unidad
+  (kg o L) y el precio base. Definen condiciones libres y participantes. El porcentaje
+  lo fija el jefe (ej. 50% vendedor / 50% promotor) y el promotor se asigna
+  **por vendedor**. En cada venta sin pago, el supervisor puede pulsar **Editar**
+  para elegir **Aprobar** o **Rechazar**; al rechazar debe escribir el
   **motivo** en una ventana flotante (obligatorio, se muestra en la tabla y en el
   Excel). Las ventas con algún pago registrado quedan protegidas. Cierran campañas
   y registran el pago de bonificación **por persona y campaña** (fecha = fecha de
@@ -159,9 +160,12 @@ incluidos en el snapshot de backup/restore.
   (`Detalle` + `Liquidación`) para encargarse de la liquidación. No configura,
   no aprueba y no registra pagos.
 - **Representante / promotor**: ven las **condiciones de la campaña** (vigencia,
-  productos, precios base y su reparto) y cargan sus
-  ventas: cliente, fecha dentro del rango, producto, cantidad y precio facturado
-  **sin IGV**. Cada venta nace `Pendiente`: el incentivo se calcula y se muestra,
+  productos, precios base y su reparto) y cargan sus ventas con cliente, número de
+  factura obligatorio (visible en el detalle y Excel), fecha dentro del rango, producto,
+  cantidad y precio facturado **sin IGV**. El precio base se muestra en solo lectura;
+  el servidor calcula con el valor fijado en la campaña, ignorando cualquier valor que
+  enviara el navegador. Cada venta nace
+  `Pendiente`: el incentivo se calcula y se muestra,
   pero no entra al total pagable hasta la aprobación del supervisor.
 
 El incentivo lo calcula **el servidor**, con el precio base y el porcentaje
