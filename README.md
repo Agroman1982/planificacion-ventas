@@ -162,10 +162,10 @@ incluidos en el snapshot de backup/restore.
   de todas las campañas activas visibles (`Campañas activas`, `Detalle` y `Liquidacion`).
   El detalle indica el supervisor que revisó/aprobó cada venta. No configura,
   no aprueba y no registra pagos.
-- **Módulo Recursos Humanos**: disponible para el rol coordinador, con la primera
-  y única pestaña **INCENTIVOS**. Reutiliza la consulta de campañas y ventas, y el
-  mismo Excel consolidado de campañas activas visible para Josselyn; es de solo
-  lectura y no muestra las herramientas genéricas de creación/edición del módulo.
+- **Módulo Recursos Humanos**: disponible para los roles administrador y coordinador,
+  con la primera y única pestaña **INCENTIVOS**. Reutiliza la consulta de campañas y
+  ventas, y el mismo Excel consolidado de campañas activas visible para Josselyn; es
+  de solo lectura y no muestra las herramientas genéricas de creación/edición del módulo.
 - **Representante / promotor**: ven las **condiciones de la campaña** (tipo de
   bono, vigencia, productos, precios base y su reparto) y cargan sus ventas con
   cliente, número de factura obligatorio (visible en el detalle y Excel), fecha dentro del rango, producto,

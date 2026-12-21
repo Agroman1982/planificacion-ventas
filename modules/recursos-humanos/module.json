@@ -20,7 +20,7 @@
       "create": [],
       "edit": [],
       "delete": [],
-      "viewAll": ["coordinador"],
+      "viewAll": ["admin", "coordinador"],
       "viewTeam": []
     },
     "features": {

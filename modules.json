@@ -47,7 +47,7 @@
       "version": "1.0",
       "active": true,
       "dataPath": "modules/recursos-humanos/data",
-      "allowedRoles": ["coordinador"],
+      "allowedRoles": ["admin", "coordinador"],
       "defaultView": "incentivos"
     }
   ],
