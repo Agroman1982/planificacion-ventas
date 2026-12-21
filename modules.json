@@ -38,6 +38,17 @@
       "dataPath": "modules/i-d/data",
       "allowedRoles": ["admin", "supervisor", "coordinador", "retail", "kam", "promotor"],
       "defaultView": "lista"
+    },
+    {
+      "id": "recursos-humanos",
+      "name": "Recursos Humanos",
+      "description": "Consulta de campañas de incentivos y exportación consolidada",
+      "icon": "👥",
+      "version": "1.0",
+      "active": true,
+      "dataPath": "modules/recursos-humanos/data",
+      "allowedRoles": ["coordinador"],
+      "defaultView": "incentivos"
     }
   ],
   "defaultModule": "ventas",

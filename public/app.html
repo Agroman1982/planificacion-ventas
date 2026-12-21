@@ -629,6 +629,18 @@
       return;
     }
 
+    // Recursos Humanos reutiliza la vista y el Excel consolidado de Incentivos,
+    // pero no muestra el formulario ni las herramientas CRUD del módulo genérico.
+    if(currentModule==='recursos-humanos' && currentView==='incentivos'){
+      formCard.style.display='none';
+      if(window.VentasTools && VentasTools.renderIncentivosModule){
+        VentasTools.renderIncentivosModule(container);
+      } else {
+        container.innerHTML='<div class="card">No se pudo cargar la vista de Incentivos.</div>';
+      }
+      return;
+    }
+
     // El formulario "Nuevo registro" solo se muestra en la pestana Lista.
     // En Calendario, Cronograma y Resumen queda solo el contenido de la vista.
     $('formCard').style.display=(currentView==='lista')?'':'none';

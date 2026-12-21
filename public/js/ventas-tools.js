@@ -2612,6 +2612,19 @@
     var prods = q('vtPlanProductos'); if (prods) wireProductos(prods);
   }
 
+  // Render independiente para el módulo de Recursos Humanos. Reutiliza la
+  // misma carga, alcance de coordinador y exportador que Incentivos en Ventas.
+  var rrhhIncentivosToken = 0;
+  function renderIncentivosModule(container) {
+    if (!container || !RB || RB.module() !== 'recursos-humanos') return;
+    var token = ++rrhhIncentivosToken;
+    container.innerHTML = '<div class="card muted">Cargando campañas y ventas de incentivos...</div>';
+    cargarIncentivos(function () {
+      if (!RB || RB.module() !== 'recursos-humanos' || token !== rrhhIncentivosToken) return;
+      renderIncentivos(container);
+    });
+  }
+
   // ------------------------------------------------------------------
   // Cambio de modulo y edicion de registros
   // ------------------------------------------------------------------
@@ -2676,6 +2689,7 @@
       VentasTools.onModuleChange(RB.module());
     },
     onModuleChange: onModuleChange,
+    renderIncentivosModule: renderIncentivosModule,
     // loadRows() ya vuelve a pintar la vista; aqui solo se recalcula el panel
     // de metas con las ventas recien llegadas.
     onRowsLoaded: function () { if (RB && RB.module() === 'ventas') pintarPanelMetas(); },

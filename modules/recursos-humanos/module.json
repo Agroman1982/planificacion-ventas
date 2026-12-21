@@ -1,0 +1,32 @@
+{
+  "id": "recursos-humanos",
+  "name": "Recursos Humanos",
+  "schema": {
+    "fields": [],
+    "states": {
+      "values": [],
+      "colors": {},
+      "icons": {}
+    },
+    "views": {
+      "incentivos": {
+        "enabled": true,
+        "label": "INCENTIVOS",
+        "filters": [],
+        "columns": []
+      }
+    },
+    "permissions": {
+      "create": [],
+      "edit": [],
+      "delete": [],
+      "viewAll": ["coordinador"],
+      "viewTeam": []
+    },
+    "features": {
+      "teamVisibility": false,
+      "exportCSV": false,
+      "ownerFilter": false
+    }
+  }
+}
