@@ -314,6 +314,11 @@ function productoDe(camp, identificador) {
   if (!camp || !Array.isArray(camp.productos)) return null;
   return camp.productos.find(p => p.catalogoProductoId === identificador || p.nombre === identificador) || null;
 }
+const TIPOS_BONO_INCENTIVO = ['Bono por campaña', 'Bono por oportunidad', 'Bono por obsolescencia', 'Bono por producto', 'Otros'];
+function normalizarTipoBono(valor) {
+  const tipo = texto(valor, 60);
+  return TIPOS_BONO_INCENTIVO.indexOf(tipo) >= 0 ? tipo : '';
+}
 function normalizarProductosCampana(lista, campExistente) {
   if (!Array.isArray(lista)) return { error: 'Agrega al menos un producto del catálogo' };
   const productos = [];
@@ -2134,6 +2139,8 @@ const server = http.createServer(async (req, res) => {
       if (!nombre || !fechaValida(fechaInicio) || !fechaValida(fechaFin) || fechaFin < fechaInicio) {
         return sendJSON(res, 400, { error: 'Nombre y rango de fechas válidos son obligatorios' });
       }
+      const tipoBono = normalizarTipoBono(body.tipoBono);
+      if (!tipoBono) return sendJSON(res, 400, { error: 'Selecciona un tipo de bono válido' });
       const productosNormalizados = normalizarProductosCampana(body.productos, null);
       if (productosNormalizados.error) return sendJSON(res, 400, { error: productosNormalizados.error });
       const productos = productosNormalizados.productos;
@@ -2157,7 +2164,7 @@ const server = http.createServer(async (req, res) => {
         return sendJSON(res, 403, { error: 'Solo puedes incluir representantes de tu equipo' });
       }
       const camp = {
-        id: uidInc('c'), nombre, fechaInicio, fechaFin,
+        id: uidInc('c'), nombre, tipoBono, fechaInicio, fechaFin,
         condiciones: texto(body.condiciones, 2000),
         productos, participantes,
         activa: body.activa !== false,
@@ -2196,6 +2203,11 @@ const server = http.createServer(async (req, res) => {
         if (productosNormalizados.error) return sendJSON(res, 400, { error: productosNormalizados.error });
       }
       if (body.nombre !== undefined) camp.nombre = texto(body.nombre, 120) || camp.nombre;
+      if (body.tipoBono !== undefined) {
+        const tipoBono = normalizarTipoBono(body.tipoBono);
+        if (!tipoBono) return sendJSON(res, 400, { error: 'Selecciona un tipo de bono válido' });
+        camp.tipoBono = tipoBono;
+      }
       if (body.condiciones !== undefined) camp.condiciones = texto(body.condiciones, 2000);
       if (body.fechaInicio !== undefined && fechaValida(body.fechaInicio)) camp.fechaInicio = body.fechaInicio;
       if (body.fechaFin !== undefined && fechaValida(body.fechaFin)) camp.fechaFin = body.fechaFin;

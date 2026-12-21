@@ -1127,6 +1127,7 @@
   // ------------------------------------------------------------------
   // INCENTIVOS: campañas, condiciones, carga de ventas, aprobación y pago
   // ------------------------------------------------------------------
+  var TIPOS_BONO_INCENTIVO = ['Bono por campaña', 'Bono por oportunidad', 'Bono por obsolescencia', 'Bono por producto', 'Otros'];
   function cargarIncentivos(cb) {
     var u = me();
     if (!u || ['admin', 'supervisor', 'coordinador', 'retail', 'kam', 'promotor'].indexOf(u.role) < 0) {
@@ -1175,7 +1176,7 @@
         esCoordi ? 'Consulta y exporta para liquidar incentivos' :
           'Registra tus ventas y consulta tus incentivos') + '</div></div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
-      (st.incPuedeExportar ? '<button class="ghost small" id="vtIncExport">Exportar Excel</button>' : '') +
+      (st.incPuedeExportar ? '<button class="ghost small" id="vtIncExport" title="Consolida las campañas activas">Exportar Excel consolidado</button>' : '') +
       (esJefe && camp ? '<button class="ghost small" id="vtIncRecalc" title="Recalcula el reparto de las ventas aún no liquidadas">Recalcular incentivos</button>' : '') +
       (esJefe ? '<button class="ghost small" id="vtIncNueva">+ Nueva campaña</button>' : '') +
       '</div></div>';
@@ -1206,6 +1207,7 @@
       html += '<div class="vt-inc-cond" style="margin-top:14px">' +
         '<div class="vt-inc-cond-hd">Condiciones de la campaña</div>' +
         '<div class="vt-inc-cond-grid">' +
+        '<div><span class="k">Tipo de bono</span><span class="v">' + esc(camp.tipoBono || 'No especificado (histórico)') + '</span></div>' +
         '<div><span class="k">Vigencia</span><span class="v">' + fmtFecha(camp.fechaInicio) + ' a ' + fmtFecha(camp.fechaFin) + '</span></div>' +
         '<div><span class="k">Estado</span><span class="v">' + (camp.activa ? 'Activa' : 'Cerrada') + '</span></div>' +
         '</div>';
@@ -1517,6 +1519,10 @@
       '<div><label>Nombre de la campaña</label><input id="vtCampNom" value="' + esc(camp ? camp.nombre : '') + '"></div>' +
       '<div><label>Fecha de inicio</label><input type="date" id="vtCampIni" value="' + esc(camp ? camp.fechaInicio : hoy()) + '"></div>' +
       '<div><label>Fecha de fin</label><input type="date" id="vtCampFin" value="' + esc(camp ? camp.fechaFin : hoy()) + '"></div>' +
+      '<div><label>Tipo de bono <span aria-hidden="true">*</span></label><select id="vtCampTipoBono" required>' +
+      '<option value="">Seleccionar tipo de bono</option>' + TIPOS_BONO_INCENTIVO.map(function (tipo) {
+        return '<option value="' + esc(tipo) + '"' + (camp && camp.tipoBono === tipo ? ' selected' : '') + '>' + esc(tipo) + '</option>';
+      }).join('') + '</select></div>' +
       '<div style="grid-column:1/-1"><label>Condiciones (visibles para los representantes)</label>' +
       '<textarea id="vtCampCond" rows="4" placeholder="Ej. El incentivo se calcula sobre la diferencia entre precio facturado y precio base. Se paga quincenal.">' + esc(camp ? camp.condiciones : '') + '</textarea></div>' +
       '</div><h3 style="margin:16px 0 8px;font-size:14px">Productos del catálogo y precios base</h3>' +
@@ -1599,8 +1605,10 @@
         }).filter(function (p) { return p.vendedorId; });
         var body = { nombre: val('vtCampNom'), fechaInicio: val('vtCampIni'), fechaFin: val('vtCampFin'),
           condiciones: val('vtCampCond'), productos: productos, participantes: participantes };
-        if (!body.nombre || !body.fechaInicio || !body.fechaFin || !productos.length || !participantes.length) {
-          error('vtCampErr', 'Completa nombre, fechas, al menos un producto y un representante.'); return;
+        var tipoBono = val('vtCampTipoBono');
+        if (tipoBono) body.tipoBono = tipoBono;
+        if (!body.nombre || !body.fechaInicio || !body.fechaFin || !tipoBono || !productos.length || !participantes.length) {
+          error('vtCampErr', 'Completa nombre, fechas, tipo de bono, al menos un producto y un representante.'); return;
         }
         var ruta = esNueva ? '/api/campanas' : '/api/campanas/' + encodeURIComponent(camp.id);
         api(esNueva ? 'POST' : 'PUT', ruta, body).then(function (r) {
@@ -1637,11 +1645,17 @@
     });
   }
 
-  function exportarIncentivos(camp) {
+  function exportarIncentivos() {
     if (typeof RainbowXLSX === 'undefined') { toast('No se pudo cargar el generador de Excel.'); return; }
+    var campanasActivas = st.incCampanas.filter(function (c) { return c.activa === true; });
+    if (!campanasActivas.length) { toast('No hay campañas activas para exportar.'); return; }
+    var activasPorId = {};
+    campanasActivas.forEach(function (c) { activasPorId[c.id] = c; });
+    var ventasActivas = st.incVentas.filter(function (v) { return !!activasPorId[v.campanaId]; });
     var colsDet = [
-      { label: 'Campaña', width: 28, type: 'text' }, { label: 'Fecha', width: 14, type: 'date' },
-      { label: 'Número de factura', width: 22, type: 'text' },
+      { label: 'Campaña', width: 28, type: 'text' }, { label: 'Tipo de bono', width: 26, type: 'text' },
+      { label: 'Fecha', width: 14, type: 'date' }, { label: 'Número de factura', width: 22, type: 'text' },
+      { label: 'Supervisor aprobador / revisor', width: 30, type: 'text' },
       { label: 'Vendedor', width: 24, type: 'text' }, { label: 'Promotor', width: 24, type: 'text' },
       { label: 'Cliente', width: 32, type: 'text' }, { label: 'Producto', width: 24, type: 'text' },
       { label: 'Cantidad', width: 12, type: 'number' }, { label: 'Unidad', width: 10, type: 'text' },
@@ -1651,35 +1665,63 @@
       { label: 'Motivo de rechazo', width: 32, type: 'text' },
       { label: 'Fecha de pago', width: 16, type: 'text' }, { label: 'Observaciones', width: 30, type: 'text' }
     ];
-    var incVista = st.incVentas.filter(function (v) { return v.campanaId === camp.id; });
-    var det = incVista.map(function (v) {
-      return [v.campanaNombre || '', fmtFecha(v.fecha), v.numeroFactura || '', v.ownerNombre || '', v.promotorNombre || '',
-        v.cliente || '', v.producto || '', Number(v.cantidad) || 0, v.unidad || '',
-        Number(v.precioBase) || 0, Number(v.precioFacturado) || 0, Number(v.utilidad) || 0,
-        Number(v.incentivoVendedor) || 0, Number(v.incentivoPromotor) || 0, v.estado || '',
-        v.motivoRechazo || '', v.pagado ? fmtFecha(v.fechaPago) : 'Pendiente', v.observaciones || ''];
+    var det = ventasActivas.map(function (v) {
+      var c = activasPorId[v.campanaId] || {};
+      return [v.campanaNombre || c.nombre || '', c.tipoBono || 'No especificado (histórico)', fmtFecha(v.fecha), v.numeroFactura || '',
+        v.revisadoNombre || (v.estado === 'Pendiente' ? 'Pendiente de revisión' : 'No registrado'),
+        v.ownerNombre || '', v.promotorNombre || '', v.cliente || '', v.producto || '',
+        Number(v.cantidad) || 0, v.unidad || '', Number(v.precioBase) || 0, Number(v.precioFacturado) || 0,
+        Number(v.utilidad) || 0, Number(v.incentivoVendedor) || 0, Number(v.incentivoPromotor) || 0,
+        v.estado || '', v.motivoRechazo || '', v.pagado ? fmtFecha(v.fechaPago) : 'Pendiente', v.observaciones || ''];
+    });
+    var colsCamp = [
+      { label: 'Campaña', width: 30, type: 'text' }, { label: 'Tipo de bono', width: 26, type: 'text' },
+      { label: 'Fecha de inicio', width: 16, type: 'date' }, { label: 'Fecha de fin', width: 16, type: 'date' },
+      { label: 'Creada por', width: 24, type: 'text' }, { label: 'Productos', width: 42, type: 'text' },
+      { label: 'Participantes', width: 14, type: 'number' }
+    ];
+    var filasCamp = campanasActivas.map(function (c) {
+      var creador = st.usuarios.filter(function (u) { return u.id === c.createdBy; })[0];
+      return [c.nombre || '', c.tipoBono || 'No especificado (histórico)', c.fechaInicio || '', c.fechaFin || '',
+        creador ? creador.name : 'No registrado', (c.productos || []).map(function (p) { return p.nombre; }).join(', '),
+        (c.participantes || []).length];
     });
     var porPersona = {};
-    incVista.forEach(function (v) {
-      var k = v.ownerId;
-      if (!porPersona[k]) porPersona[k] = { nombre: v.ownerNombre || '—', n: 0, u: 0, ven: 0, pro: 0 };
-      var g = porPersona[k]; g.n++; g.u += Number(v.utilidad) || 0;
-      g.ven += Number(v.incentivoVendedor) || 0; g.pro += Number(v.incentivoPromotor) || 0;
+    function sumarParticipante(id, nombre, rol, incentivo, v, pagado) {
+      if (!id) return;
+      var clave = rol + ':' + id;
+      if (!porPersona[clave]) porPersona[clave] = { nombre: nombre || '—', rol: rol, ventas: 0, aprobadas: 0, pagadas: 0, registrado: 0, porPagar: 0 };
+      var g = porPersona[clave];
+      g.ventas++;
+      g.registrado += Number(incentivo) || 0;
+      if (v.estado === 'Aprobado') {
+        g.aprobadas++;
+        if (pagado) g.pagadas += Number(incentivo) || 0;
+        else g.porPagar += Number(incentivo) || 0;
+      }
+    }
+    ventasActivas.forEach(function (v) {
+      sumarParticipante(v.ownerId, v.ownerNombre, 'Vendedor', v.incentivoVendedor, v, v.pagadoVendedor === true || v.pagado === true);
+      if (v.promotorId) sumarParticipante(v.promotorId, v.promotorNombre, 'Promotor', v.incentivoPromotor, v, v.pagadoPromotor === true || v.pagado === true);
     });
-    var pagos = Object.keys(porPersona).sort().map(function (k) {
+    var liquidacion = Object.keys(porPersona).sort(function (a, b) {
+      return porPersona[a].nombre.localeCompare(porPersona[b].nombre, 'es');
+    }).map(function (k) {
       var g = porPersona[k];
-      return [g.nombre, g.n, g.u, g.ven, g.pro, g.ven + g.pro];
+      return [g.nombre, g.rol, g.ventas, g.aprobadas, g.registrado, g.porPagar, g.pagadas];
     });
     var colsPago = [
-      { label: 'Representante', width: 26, type: 'text' }, { label: 'Ventas', width: 12, type: 'number' },
-      { label: 'Utilidad total', width: 18, type: 'money' }, { label: 'Incentivo vendedor', width: 20, type: 'money' },
-      { label: 'Incentivo promotor', width: 20, type: 'money' }, { label: 'Total a liquidar', width: 20, type: 'money' }
+      { label: 'Participante', width: 26, type: 'text' }, { label: 'Rol', width: 14, type: 'text' },
+      { label: 'Ventas', width: 12, type: 'number' }, { label: 'Ventas aprobadas', width: 18, type: 'number' },
+      { label: 'Incentivo registrado', width: 20, type: 'money' }, { label: 'Aprobado por pagar', width: 20, type: 'money' },
+      { label: 'Incentivo pagado', width: 20, type: 'money' }
     ];
-    RainbowXLSX.descargar('incentivos_' + (camp ? camp.nombre.replace(/[^\w\-]/g, '_') : 'campana') + '_' + fechaHoy() + '.xlsx', [
+    RainbowXLSX.descargar('incentivos_campanas_activas_' + fechaHoy() + '.xlsx', [
+      { name: 'Campañas activas', cols: colsCamp, rows: filasCamp },
       { name: 'Detalle', cols: colsDet, rows: det },
-      { name: 'Liquidacion', cols: colsPago, rows: pagos }
+      { name: 'Liquidacion', cols: colsPago, rows: liquidacion }
     ]);
-    toast('Excel exportado');
+    toast('Excel consolidado de campañas activas exportado');
   }
 
   function fechaHoy() { return hoy(); }

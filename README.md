@@ -144,10 +144,12 @@ Sistema separado de las actividades y de las metas: no altera el calendario ni l
 registros existentes. Datos en `data/campanas.json` y `data/incentivos.json`,
 incluidos en el snapshot de backup/restore.
 
-- **Supervisor / admin**: crean campañas con rango de fechas y seleccionan sus
-  productos desde el catálogo activo; por producto de campaña fijan la unidad
-  (kg o L) y el precio base. Definen condiciones libres y participantes. El porcentaje
-  lo fija el jefe (ej. 50% vendedor / 50% promotor) y el promotor se asigna
+- **Supervisor / admin**: crean campañas con rango de fechas y seleccionan un
+  **Tipo de bono** (Bono por campaña, Bono por oportunidad, Bono por obsolescencia,
+  Bono por producto u Otros). Seleccionan productos desde el catálogo activo; por
+  producto de campaña fijan la unidad (kg o L) y el precio base. Definen condiciones
+  libres y participantes. El porcentaje lo fija el jefe (ej. 50% vendedor / 50%
+  promotor) y el promotor se asigna
   **por vendedor**. En cada venta sin pago, el supervisor puede pulsar **Editar**
   para elegir **Aprobar** o **Rechazar**; al rechazar debe escribir el
   **motivo** en una ventana flotante (obligatorio, se muestra en la tabla y en el
@@ -156,12 +158,13 @@ incluidos en el snapshot de backup/restore.
   bonificación).
 - **Coordinador**: ve **todas** las campañas y **todas** las ventas de todos los
   representantes (consolida resultados y presenta los avances, aunque no tenga
-  vendedores asignados como responsable) y puede **exportar el Excel**
-  (`Detalle` + `Liquidación`) para encargarse de la liquidación. No configura,
+  vendedores asignados como responsable) y puede **exportar un Excel consolidado**
+  de todas las campañas activas visibles (`Campañas activas`, `Detalle` y `Liquidacion`).
+  El detalle indica el supervisor que revisó/aprobó cada venta. No configura,
   no aprueba y no registra pagos.
-- **Representante / promotor**: ven las **condiciones de la campaña** (vigencia,
-  productos, precios base y su reparto) y cargan sus ventas con cliente, número de
-  factura obligatorio (visible en el detalle y Excel), fecha dentro del rango, producto,
+- **Representante / promotor**: ven las **condiciones de la campaña** (tipo de
+  bono, vigencia, productos, precios base y su reparto) y cargan sus ventas con
+  cliente, número de factura obligatorio (visible en el detalle y Excel), fecha dentro del rango, producto,
   cantidad y precio facturado **sin IGV**. El precio base se muestra en solo lectura;
   el servidor calcula con el valor fijado en la campaña, ignorando cualquier valor que
   enviara el navegador. Cada venta nace
