@@ -160,8 +160,11 @@ incluidos en el snapshot de backup/restore.
   representantes (consolida resultados y presenta los avances, aunque no tenga
   vendedores asignados como responsable) y puede **exportar un Excel consolidado**
   de todas las campañas activas visibles (`Campañas activas`, `Detalle` y `Liquidacion`).
-  El detalle indica el supervisor que revisó/aprobó cada venta. No configura,
-  no aprueba y no registra pagos.
+  El detalle conserva el nombre real de quien revisó/aprobó las ventas procesadas.
+  En las pendientes muestra el supervisor asignado al vendedor; si no hay uno
+  asignado, solo usa al creador de la campaña cuando también es supervisor. Si
+  no existe supervisor identificable, indica «No asignado» en vez de «Pendiente
+  de revisión». No configura, no aprueba y no registra pagos.
 - **Módulo Recursos Humanos**: disponible para los roles administrador y coordinador,
   con la primera y única pestaña **INCENTIVOS**. Reutiliza la consulta de campañas y
   ventas, y el mismo Excel consolidado de campañas activas visible para Josselyn; es

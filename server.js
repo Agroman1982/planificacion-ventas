@@ -2254,8 +2254,23 @@ const server = http.createServer(async (req, res) => {
       }
       if (campanaId) lista = lista.filter(i => i.campanaId === campanaId);
       lista.sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')) || (b.createdAt || 0) - (a.createdAt || 0));
+      const ventasConSupervisor = lista.map(venta => {
+        const vendedor = globalDb.users.find(u => u.id === venta.ownerId);
+        const supervisorIds = vendedor
+          ? (Array.isArray(vendedor.supervisorIds) ? vendedor.supervisorIds : (vendedor.supervisorId ? [vendedor.supervisorId] : []))
+          : [];
+        const supervisores = supervisorIds.map(id => globalDb.users.find(u => u.id === id))
+          .filter(u => u && u.role === 'supervisor');
+        let supervisorNombre = Array.from(new Set(supervisores.map(u => u.name).filter(Boolean))).join(' / ');
+        if (!supervisorNombre) {
+          const campana = campanas.find(c => c.id === venta.campanaId);
+          const creador = campana && globalDb.users.find(u => u.id === campana.createdBy);
+          if (creador && creador.role === 'supervisor') supervisorNombre = creador.name || '';
+        }
+        return Object.assign({}, venta, { supervisorNombre });
+      });
       return sendJSON(res, 200, {
-        ventas: lista,
+        ventas: ventasConSupervisor,
         puedeAprobar: esJefeIncentivos(me),
         puedeExportar: esJefeIncentivos(me) || me.role === 'coordinador'
       });

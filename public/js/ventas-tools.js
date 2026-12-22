@@ -1667,9 +1667,11 @@
     ];
     var det = ventasActivas.map(function (v) {
       var c = activasPorId[v.campanaId] || {};
+      var supervisorInforme = v.estado === 'Pendiente'
+        ? (v.supervisorNombre || 'No asignado')
+        : (v.revisadoNombre || v.supervisorNombre || 'No registrado');
       return [v.campanaNombre || c.nombre || '', c.tipoBono || 'No especificado (histórico)', fmtFecha(v.fecha), v.numeroFactura || '',
-        v.revisadoNombre || (v.estado === 'Pendiente' ? 'Pendiente de revisión' : 'No registrado'),
-        v.ownerNombre || '', v.promotorNombre || '', v.cliente || '', v.producto || '',
+        supervisorInforme, v.ownerNombre || '', v.promotorNombre || '', v.cliente || '', v.producto || '',
         Number(v.cantidad) || 0, v.unidad || '', Number(v.precioBase) || 0, Number(v.precioFacturado) || 0,
         Number(v.utilidad) || 0, Number(v.incentivoVendedor) || 0, Number(v.incentivoPromotor) || 0,
         v.estado || '', v.motivoRechazo || '', v.pagado ? fmtFecha(v.fechaPago) : 'Pendiente', v.observaciones || ''];
