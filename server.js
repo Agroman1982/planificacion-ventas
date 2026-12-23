@@ -171,6 +171,11 @@ const ACTIVIDADES_KEY_DEFAULT = [
   'Lanzamiento', 'Ensayo demostrativo', 'Día de campo', 'Charla técnica',
   'Visita Gerente Técnico', 'Campaña de incentivos', 'Otros'
 ];
+const PLAN_APOYOS_CONTACTOS = [
+  { username: 'josselyn', etiqueta: 'Josselyn · Marketing', roles: ['coordinador'] },
+  { username: 'dayana', etiqueta: 'Dayana · Desarrollo', roles: ['coordinador'] },
+  { username: 'hector', etiqueta: 'Hector · Marketing y Desarrollo', roles: ['admin', 'supervisor'] }
+];
 let planesMes = [];
 let planConfig = null;
 
@@ -202,6 +207,19 @@ function configPlanValores() {
     clientesDestacados: planConfig.clientesDestacados.slice(),
     productosKey: planConfig.productosKey.slice()
   };
+}
+
+function apoyosPlanDisponibles() {
+  return PLAN_APOYOS_CONTACTOS.map(contacto => {
+    const coincidencias = globalDb.users.filter(u =>
+      String(u.username || '').toLowerCase() === contacto.username && contacto.roles.includes(u.role)
+    );
+    if (coincidencias.length !== 1) return null;
+    return { id: coincidencias[0].id, nombre: contacto.etiqueta };
+  }).filter(Boolean);
+}
+function idsFilasActividadPlan(act) {
+  return [act && act.rowId].concat((act && Array.isArray(act.apoyos) ? act.apoyos : []).map(a => a && a.rowId)).filter(Boolean);
 }
 
 function metaPara(ownerId, mes, anio) {
@@ -1839,7 +1857,8 @@ const server = http.createServer(async (req, res) => {
       return sendJSON(res, 200, {
         planes, mes, anio,
         puedeEditar: me.role !== 'coordinador',
-        config: configPlanValores()
+        config: configPlanValores(),
+        apoyosDisponibles: apoyosPlanDisponibles()
       });
     }
 
@@ -1927,14 +1946,14 @@ const server = http.createServer(async (req, res) => {
       const actividades = [], idsFilas = new Set();
       for (const act of plan.actividades || []) {
         if (act.parId === par.id) {
-          if (act.rowId) idsFilas.add(act.rowId);
+          idsFilasActividadPlan(act).forEach(id => idsFilas.add(id));
         } else actividades.push(act);
       }
       // No retirar filas que sigan vinculadas a otra actividad del mismo plan.
-      for (const act of actividades) idsFilas.delete(act.rowId);
+      for (const act of actividades) idsFilasActividadPlan(act).forEach(id => idsFilas.delete(id));
       const moduleData = idsFilas.size ? loadModuleData('ventas') : null;
       const filas = (moduleData && moduleData.rows) || [];
-      const quedan = filas.filter(r => !(idsFilas.has(r.id) && r.origenPlan === plan.id && r.ownerId === plan.ownerId));
+      const quedan = filas.filter(r => !(idsFilas.has(r.id) && r.origenPlan === plan.id));
       const filasEliminadas = filas.length - quedan.length;
       if (filasEliminadas && !saveModuleData('ventas', Object.assign({}, moduleData, { rows: quedan }))) {
         return sendJSON(res, 500, { error: 'No se pudieron retirar las actividades del calendario' });
@@ -1962,6 +1981,19 @@ const server = http.createServer(async (req, res) => {
       const par = (plan.paresKey || []).find(p => p.id === body.parId);
       if (body.parId !== undefined && !par) return sendJSON(res, 404, { error: 'Ficha no encontrada' });
       const categoria = par || body.categoria === 'key' ? 'key' : 'sellout';
+      const idsApoyo = body.apoyoIds === undefined ? [] : body.apoyoIds;
+      if (!Array.isArray(idsApoyo) || idsApoyo.length > 3 || idsApoyo.some(id => typeof id !== 'string') ||
+          idsApoyo.some((id, i) => idsApoyo.indexOf(id) !== i)) {
+        return sendJSON(res, 400, { error: 'La selección de apoyo no es válida' });
+      }
+      const disponibles = apoyosPlanDisponibles();
+      if (idsApoyo.some(id => !disponibles.some(apoyo => apoyo.id === id))) {
+        return sendJSON(res, 400, { error: 'Uno de los destinatarios de apoyo no está disponible' });
+      }
+      const apoyosSolicitados = disponibles.filter(apoyo => idsApoyo.includes(apoyo.id) && apoyo.id !== plan.ownerId);
+      if (apoyosSolicitados.length !== idsApoyo.length) {
+        return sendJSON(res, 400, { error: 'No puedes solicitarte apoyo a ti mismo' });
+      }
       const fecha = texto(body.fecha, 20);
       const prefijo = plan.anio + '-' + String(plan.mes).padStart(2, '0') + '-';
       const dia = Number(fecha.slice(8));
@@ -1999,6 +2031,7 @@ const server = http.createServer(async (req, res) => {
       const trabajo = descripcion || tipo;
       // El monto de una ficha es mensual; no se replica en cada fila del calendario.
       const monto = par ? 0 : numPlan(body.monto);
+      const actividadId = uidPlan('act');
       const rowBody = {
         dia: fecha, ubicacion: 'Plan del mes', cliente, tipoActividad: tipo,
         producto: producto.nombre, trabajo, estado: 'En curso',
@@ -2009,24 +2042,40 @@ const server = http.createServer(async (req, res) => {
       // cleanRowInput solo conoce el catálogo general; preserva el tipo KEY
       // configurado aunque no figure en las opciones del formulario normal.
       if (categoria === 'key') clean.tipoActividad = tipo;
-      const row = Object.assign({ id: uid('r'), createdAt: Date.now(), updatedAt: Date.now() }, clean);
+      const row = Object.assign({ id: uid('r'), createdAt: Date.now(), updatedAt: Date.now() }, clean, {
+        origenPlanActividad: actividadId
+      });
+      const solicitante = globalDb.users.find(u => u.id === plan.ownerId);
+      const prefijoApoyo = 'Apoyo solicitado por ' + (solicitante ? solicitante.name : 'representante') + ': ';
+      const filasApoyo = apoyosSolicitados.map(apoyo => {
+        const apoyoRow = Object.assign({}, row, {
+          id: uid('r'), ownerId: apoyo.id,
+          ubicacion: 'Plan del mes · apoyo solicitado',
+          trabajo: (prefijoApoyo + trabajo).slice(0, 500),
+          ventaConcretar: 0, createdAt: Date.now(), updatedAt: Date.now(),
+          planEsApoyo: true, planSolicitanteId: plan.ownerId
+        });
+        return { apoyo, row: apoyoRow };
+      });
       const moduleData = loadModuleData('ventas');
       moduleData.rows = moduleData.rows || [];
       const actividad = {
-        id: uidPlan('act'), rowId: row.id, categoria, tipo, cliente,
+        id: actividadId, rowId: row.id, categoria, tipo, cliente,
         productoId: producto.id, producto: producto.nombre,
-        fecha, descripcion: trabajo, monto, createdAt: Date.now()
+        fecha, descripcion: trabajo, monto, createdAt: Date.now(),
+        apoyos: filasApoyo.map(item => ({ ownerId: item.apoyo.id, nombre: item.apoyo.nombre, rowId: item.row.id }))
       };
       if (par) actividad.parId = par.id;
       const nuevo = Object.assign({}, plan, { actividades: (plan.actividades || []).concat(actividad), updatedAt: Date.now() });
-      if (!saveModuleData('ventas', Object.assign({}, moduleData, { rows: moduleData.rows.concat(row) }))) {
+      const nuevasFilas = moduleData.rows.concat([row].concat(filasApoyo.map(item => item.row)));
+      if (!saveModuleData('ventas', Object.assign({}, moduleData, { rows: nuevasFilas }))) {
         return sendJSON(res, 500, { error: 'No se pudo guardar la actividad en el calendario' });
       }
       if (!persistirPlan(nuevo, plan)) {
         saveModuleData('ventas', moduleData);
         return sendJSON(res, 500, { error: 'No se pudo guardar la actividad en el plan' });
       }
-      return sendJSON(res, 201, { actividad, row, plan: nuevo });
+      return sendJSON(res, 201, { actividad, row, apoyos: filasApoyo.map(item => item.row), plan: nuevo });
     }
 
     const planActividadDeleteMatch = pathname.match(/^\/api\/plan-mes\/([^/]+)\/actividades\/([^/]+)$/);
@@ -2039,7 +2088,8 @@ const server = http.createServer(async (req, res) => {
       if (!act) return sendJSON(res, 404, { error: 'Actividad no encontrada' });
       const moduleData = loadModuleData('ventas');
       const filas = moduleData.rows || [];
-      const quedan = filas.filter(r => !(r.id === act.rowId && r.origenPlan === plan.id));
+      const idsFilas = new Set(idsFilasActividadPlan(act));
+      const quedan = filas.filter(r => !(idsFilas.has(r.id) && r.origenPlan === plan.id));
       const cambia = quedan.length !== filas.length;
       if (cambia && !saveModuleData('ventas', Object.assign({}, moduleData, { rows: quedan }))) {
         return sendJSON(res, 500, { error: 'No se pudo retirar la actividad del calendario' });

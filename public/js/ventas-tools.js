@@ -40,7 +40,7 @@
     // Plan del mes: ficha seleccionada, planes del periodo y parametros.
     plan: {
       mes: 0, anio: 0, ownerId: '', pestaña: 'plan', planes: [], config: { actividadesKey: [], clientesDestacados: [] },
-      draft: null, abiertos: new Set(), cargado: false, cargando: false, error: '', solicitud: 0, guardando: false
+      apoyosDisponibles: [], draft: null, abiertos: new Set(), cargado: false, cargando: false, error: '', solicitud: 0, guardando: false
     },
     vista: 'calendario', calY: 0, calM: 0,
     catalogo: { clientes: [], editable: false, total: 0 }, catTrabajo: [],
@@ -2236,6 +2236,7 @@
       st.plan.planes = rs[0].data.planes || [];
       st.plan.puedeEditar = rs[0].data.puedeEditar !== false;
       st.plan.config = rs[0].data.config;
+      st.plan.apoyosDisponibles = rs[0].data.apoyosDisponibles || [];
       st.prodCatalogo = rs[1].data.productos || [];
       st.plan.goals = rs[2].data.goals || [];
       var vendedores = reps();
@@ -2356,8 +2357,11 @@
   }
   function listaActividadesKey(acts) {
     return acts.slice().sort(function (a, b) { return a.fecha.localeCompare(b.fecha); }).map(function (a) {
+      var apoyos = (a.apoyos || []).map(function (apoyo) { return apoyo.nombre; }).filter(Boolean);
       return '<li><time datetime="' + esc(a.fecha) + '">' + esc(fmtFecha(a.fecha)) + '</time>' +
-        '<strong>' + esc(a.tipo) + '</strong><span>' + esc(a.descripcion) + '</span></li>';
+        '<strong>' + esc(a.tipo) + '</strong><span>' + esc(a.descripcion) +
+        (apoyos.length ? '<small class="vt-key-apoyos-resumen">Apoyo solicitado a: ' + esc(apoyos.join(', ')) + '</small>' : '') +
+        '</span></li>';
     }).join('') || '<li class="muted">Sin actividades planificadas.</li>';
   }
   function fichaKeyHtml(par, acts, editable) {
@@ -2379,6 +2383,12 @@
         '<label>Fecha<input name="fecha" type="date" min="' + prefijo + '01" max="' + prefijo + maxDia + '" required></label>' +
         '<label>Tipo de actividad<select name="tipo" required><option value="">Seleccionar tipo</option>' + tipos + '</select></label>' +
         '<label class="vt-key-descripcion">Descripción de la actividad<textarea name="descripcion" maxlength="500" required></textarea></label>' +
+        '<fieldset class="vt-key-apoyos vt-key-descripcion"><legend>Solicitar apoyo (opcional)</legend>' +
+        (st.plan.apoyosDisponibles.length ? '<div class="vt-key-apoyos-lista">' + st.plan.apoyosDisponibles.map(function (apoyo) {
+          var apoyoId = 'vt-apoyo-' + id + '-' + esc(apoyo.id);
+          return '<label for="' + apoyoId + '"><input id="' + apoyoId + '" name="apoyoIds" type="checkbox" value="' + esc(apoyo.id) + '"> ' + esc(apoyo.nombre) + '</label>';
+        }).join('') + '</div><small>La actividad también aparecerá en el calendario de las personas seleccionadas.</small>' :
+          '<small>No hay personas de apoyo disponibles en este momento.</small>') + '</fieldset>' +
         '<div class="vt-key-descripcion"><button type="submit" class="ghost small">Agregar actividad</button><p class="vt-err" role="status"></p></div></form>' +
         '<form class="vt-key-eliminar" data-plan-eliminar><button type="submit" class="ghost small">Eliminar plan</button>' +
         '<p class="vt-err" role="status"></p></form>' : '') +
@@ -2536,7 +2546,8 @@
       e.preventDefault();
       enviarPlan(actividad, 'POST', ruta + '/actividades', {
         parId: parId, fecha: actividad.elements.fecha.value, tipo: actividad.elements.tipo.value,
-        descripcion: actividad.elements.descripcion.value.trim()
+        descripcion: actividad.elements.descripcion.value.trim(),
+        apoyoIds: Array.prototype.map.call(actividad.querySelectorAll('input[name="apoyoIds"]:checked'), function (input) { return input.value; })
       }, function (data) {
         if (actividad.isConnected) {
           actividad.reset();
@@ -2544,7 +2555,8 @@
           ficha.querySelector('.vt-key-actividades').innerHTML = listaActividadesKey(acts);
           ficha.querySelector('[data-par-cantidad]').textContent = acts.length + ' actividades';
         }
-        toast('Actividad agregada al calendario.');
+        var cantidadApoyo = (data.actividad.apoyos || []).length;
+        toast(cantidadApoyo ? 'Actividad agregada al calendario y compartida con ' + cantidadApoyo + (cantidadApoyo === 1 ? ' persona.' : ' personas.') : 'Actividad agregada al calendario.');
       });
     };
     var eliminar = ficha.querySelector('[data-plan-eliminar]');

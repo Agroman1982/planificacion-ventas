@@ -119,6 +119,11 @@ el catálogo de **Key Products** vive ahora dentro del **Gestor de parámetros**
   tipo configurable en el Gestor y descripción. Se crean como filas reales de
   Ventas con la etiqueta **P · Plan del mes** y el producto y cliente de la ficha.
   El monto mensual se guarda una sola vez en la ficha, no en cada actividad.
+- Al agregar una actividad se puede solicitar apoyo, opcionalmente, a Josselyn
+  (Marketing), Dayana (Desarrollo) o Hector (Marketing y Desarrollo). Cada persona
+  seleccionada recibe una fila vinculada en su propio Calendario; la solicitud
+  queda identificada en la actividad original. Al borrar la actividad o su ficha,
+  también se retiran únicamente esas filas de apoyo vinculadas.
 - Al desplegar una ficha editable, **Eliminar plan** pide confirmación e identifica
   el producto y el cliente. Al confirmar, se borran solo esa ficha y sus actividades
   vinculadas del Calendario, incluso si ya fueron reportadas. No se eliminan otras
